@@ -25,14 +25,22 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { callJson, callText, LlmError, PROVIDER } from './llm.ts'
 import {
+  CASE_PART1_SCHEMA,
+  CASE_PART2_SCHEMA,
   CASE_SCHEMA,
   FEEDBACK_SCHEMA,
   NOT_FOUND_FA,
+  PART1_KEYS,
+  PART2_KEYS,
   SELF_CHECK_SCHEMA,
   STAGE_KEYS,
   type CaseJson,
+  type CasePart1,
+  type CasePart2,
   type SelfCheck,
+  mergeParts,
   validateCase,
+  validatePart1,
   citedIds,
 } from './caseSchema.ts'
 
@@ -62,6 +70,10 @@ const BOOT_AT = Date.now() // module eval happens once per worker boot
 // worker. Rather than losing the day's case, retry on a fresh worker with a
 // smaller prompt: fewer passages, shorter excerpts, fewer figures listed.
 const MAX_GEN_TIMEOUTS = 2
+// The watchdog fires at remainingWallMs(), so a phase must give up strictly
+// earlier than that — otherwise the two race and the watchdog fails the case
+// in the moment the phase is persisting its retry. This is that head start.
+const GUARD_MARGIN_MS = 10_000
 const LEAN_SOURCES = 12
 const LEAN_CHARS = 1100
 const LEAN_FIGURES = 20
@@ -415,8 +427,12 @@ async function pickDifficulty(db: SupabaseClient, owner: string): Promise<(typeo
 // (x-case-secret). Progress lives on the row: phase, phase_at, work (the
 // retrieved sources and validator errors; cleared when the case is ready).
 //
-//   retrieve → generate (≤2 attempts, validated) → check → [repair] → ready
-type Phase = 'generate' | 'check' | 'repair'
+// A whole case is also too much OUTPUT for one worker (10–15 k tokens at
+// flash speeds runs past 150 s), so generation itself is two phases: the
+// first four stages, then the last three plus the closing fields.
+//
+//   retrieve → generate → generate2 → check → [repair] → ready
+type Phase = 'generate' | 'generate2' | 'check' | 'repair'
 
 interface Work {
   topic: Topic
@@ -432,6 +448,8 @@ interface Work {
   handoffs?: number
   /** generation calls that ran out of time (each one shrinks the prompt) */
   timeouts?: number
+  /** first half of the case, written by the 'generate' phase */
+  half?: CasePart1
   draft?: CaseJson
   model?: string
   check?: SelfCheck & { repaired?: boolean; skipped?: string }
@@ -465,7 +483,13 @@ async function prepareCase(db: SupabaseClient, owner: string, caseId: string, to
 }
 
 async function setPhase(db: SupabaseClient, caseId: string, phase: Phase, work: Work) {
-  const { error } = await db.from('daily_cases').update({ phase, phase_at: new Date().toISOString(), work }).eq('id', caseId)
+  // 'generating' only: a row that has already failed or gone ready must never
+  // be pulled back into the pipeline by a late-arriving phase update.
+  const { error } = await db
+    .from('daily_cases')
+    .update({ phase, phase_at: new Date().toISOString(), work })
+    .eq('id', caseId)
+    .eq('status', 'generating')
   if (error) throw error
 }
 
@@ -490,7 +514,7 @@ async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
   const phase = row.phase as Phase
 
   // Only promise the model what this worker can actually sit through.
-  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs())
+  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs() - GUARD_MARGIN_MS)
   if (budget < MIN_PHASE_MS) {
     // This worker is nearly out of time. Re-chain so a fresh one picks the
     // phase up; the row keeps its phase and work, so nothing is recomputed.
@@ -511,16 +535,29 @@ async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
   const srcIds = new Set(w.sources.map((s) => s.id))
   const figIds = new Set(w.figures.map((f) => f.id))
 
-  if (phase === 'generate') {
-    const p = w.attempt === 0 ? prompt : `${prompt}\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return the complete case again:\n- ${w.errs.join('\n- ')}`
+  if (phase === 'generate' || phase === 'generate2') {
+    const half = phase === 'generate2'
+    const task = half
+      ? `\n\nWRITE PART 2 OF 2. The first half of this case is already written and is given below; keep every detail of it consistent (same patient, same numbers) and do NOT repeat it. Return ONLY: stages for ${PART2_KEYS.join(', ')} (in that order), plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found.\n\nPART 1 ALREADY WRITTEN:\n${JSON.stringify(w.half)}`
+      : `\n\nWRITE PART 1 OF 2. Return ONLY the title, the patient, and the stages for ${PART1_KEYS.join(', ')} (in that order) — nothing else. The remaining stages, the diagnosis and the management plan are written in a second pass, so do not reveal or decide them here beyond what these four stages legitimately contain.`
+    const retry = w.errs.length ? `\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return this part again:\n- ${w.errs.join('\n- ')}` : ''
+    const p = `${prompt}${task}${retry}`
     w.attempt++
     let errs: string[]
     let value: CaseJson | null = null
+    let part1: CasePart1 | null = null
     try {
-      const r = await callJson<CaseJson>(GEN_SYSTEM, p, CASE_SCHEMA, { maxTokens: 20000, deadline, effort: 'medium' })
-      w.model = r.model
-      value = r.value
-      errs = validateCase(r.value, srcIds, figIds)
+      if (half) {
+        const r = await callJson<CasePart2>(GEN_SYSTEM, p, CASE_PART2_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
+        w.model = r.model
+        value = mergeParts(w.half!, r.value)
+        errs = validateCase(value, srcIds, figIds)
+      } else {
+        const r = await callJson<CasePart1>(GEN_SYSTEM, p, CASE_PART1_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
+        w.model = r.model
+        part1 = r.value
+        errs = validatePart1(r.value, figIds)
+      }
     } catch (e) {
       // The provider ran past the time this worker had. The prompt is the only
       // thing we control, so shrink it and start the phase again on a fresh
@@ -533,22 +570,40 @@ async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
         w.attempt--
         w.sources = w.sources.slice(0, LEAN_SOURCES).map((s) => ({ ...s, text: s.text.slice(0, LEAN_CHARS) }))
         w.figures = w.figures.slice(0, LEAN_FIGURES)
-        await setPhase(db, caseId, 'generate', w)
+        await setPhase(db, caseId, phase, w)
         return chain(caseId, owner)
       }
       if (!(e instanceof SyntaxError)) throw e
       errs = ['output was not valid JSON (it was probably cut off — be more concise)']
     }
-    console.log('[daily-case] generate attempt', w.attempt, `${Math.round((Date.now() - started) / 1000)}s`, errs.length ? JSON.stringify(errs.slice(0, 10)) : 'valid')
-    if (!errs.length && value) {
-      w.draft = value
+    console.log('[daily-case]', phase, 'attempt', w.attempt, `${Math.round((Date.now() - started) / 1000)}s`, errs.length ? JSON.stringify(errs.slice(0, 10)) : 'valid')
+    if (!errs.length) {
       w.errs = []
-      await setPhase(db, caseId, 'check', w)
+      w.attempt = 0
+      if (part1) {
+        // first half accepted → write the second half in a fresh invocation
+        w.half = part1
+        await setPhase(db, caseId, 'generate2', w)
+        return chain(caseId, owner)
+      }
+      if (value) {
+        w.draft = value
+        await setPhase(db, caseId, 'check', w)
+        return chain(caseId, owner)
+      }
+    }
+    if (w.attempt >= 2) throw new Error(`${phase} failed validation twice: ${errs.slice(0, 6).join(' | ')}`)
+    w.errs = errs
+    // A merged-case fault that lives in the first half (its title or its four
+    // stages) cannot be fixed by rewriting the second half, so go back a pass.
+    const inFirstHalf = half && errs.some((e) => e.startsWith('title') || /^stages\[[0-3]\]/.test(e))
+    if (inFirstHalf) {
+      // keep the attempt count, so a fault that keeps coming back still fails
+      w.half = undefined
+      await setPhase(db, caseId, 'generate', w)
       return chain(caseId, owner)
     }
-    if (w.attempt >= 2) throw new Error(`case failed validation twice: ${errs.slice(0, 6).join(' | ')}`)
-    w.errs = errs
-    await setPhase(db, caseId, 'generate', w)
+    await setPhase(db, caseId, phase, w)
     return chain(caseId, owner)
   }
 
