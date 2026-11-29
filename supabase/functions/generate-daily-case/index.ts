@@ -58,6 +58,13 @@ const MIN_PHASE_MS = 30_000 // below this a model call cannot finish — hand of
 const HANDOFF_WAIT_MS = 4_000
 const MAX_HANDOFFS = 12
 const BOOT_AT = Date.now() // module eval happens once per worker boot
+// On a topic with many long passages one generation call can outlive a whole
+// worker. Rather than losing the day's case, retry on a fresh worker with a
+// smaller prompt: fewer passages, shorter excerpts, fewer figures listed.
+const MAX_GEN_TIMEOUTS = 2
+const LEAN_SOURCES = 12
+const LEAN_CHARS = 1100
+const LEAN_FIGURES = 20
 
 /** Milliseconds this worker can still safely spend before it is reaped. */
 function remainingWallMs() {
@@ -423,6 +430,8 @@ interface Work {
   errs: string[]
   /** consecutive times this phase was handed to a new invocation for time */
   handoffs?: number
+  /** generation calls that ran out of time (each one shrinks the prompt) */
+  timeouts?: number
   draft?: CaseJson
   model?: string
   check?: SelfCheck & { repaired?: boolean; skipped?: string }
@@ -513,6 +522,20 @@ async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
       value = r.value
       errs = validateCase(r.value, srcIds, figIds)
     } catch (e) {
+      // The provider ran past the time this worker had. The prompt is the only
+      // thing we control, so shrink it and start the phase again on a fresh
+      // worker; failing the day's case is the last resort.
+      if (e instanceof LlmError && e.status === 504) {
+        const timeouts = (w.timeouts ?? 0) + 1
+        if (timeouts > MAX_GEN_TIMEOUTS) throw e
+        console.log('[daily-case] generate timed out', caseId, `#${timeouts}`, '— retrying with a smaller prompt')
+        w.timeouts = timeouts
+        w.attempt--
+        w.sources = w.sources.slice(0, LEAN_SOURCES).map((s) => ({ ...s, text: s.text.slice(0, LEAN_CHARS) }))
+        w.figures = w.figures.slice(0, LEAN_FIGURES)
+        await setPhase(db, caseId, 'generate', w)
+        return chain(caseId, owner)
+      }
       if (!(e instanceof SyntaxError)) throw e
       errs = ['output was not valid JSON (it was probably cut off — be more concise)']
     }
