@@ -253,3 +253,32 @@ pre-existing warnings). `tsc -b` + `vite build`: clean. `deno check supabase/fun
 - `generate-daily-case` and `suggest-chapter-content` still use their own provider logic.
 - The provider indicator and fallback notice were verified by type-check/build, not visually in a signed-in
   browser session.
+
+---
+
+## 11. Phase 2 — the whole app on the Multi-Engine
+
+The router now lives in `supabase/functions/_shared/ai/` (Supabase's standard place for code shared
+between functions) and is used everywhere the app calls an AI:
+
+| Feature | Function | Engines |
+|---|---|---|
+| Assistant chat (study / general) | `assistant` | Gemini → Groq → OpenRouter → OpenAI |
+| Flashcards from an answer, guideline translation | `assistant` | same |
+| Daily case: build, self-check, repair, grade answer, case chat | `generate-daily-case` | same (`llm.ts` keeps its old API) |
+| Chapter suggestions (questions / cards / high-yield) | `suggest-chapter-content` | same |
+| Dictation (voice → text) | `assistant` | Gemini, then Groq speech-to-text if `GROQ_TRANSCRIBE_MODEL` is set |
+| Patient Mode | `assistant` | approved **paid** providers only (unchanged) |
+
+Also in this phase:
+- **Request too large** (HTTP 413 / context length, common on Groq's free tier for big prompts) now moves to
+  the next engine instead of stopping, with no cooldown, so small requests still use that engine.
+- When the next target is another model of the same provider, a 5xx moves straight on (that *is* the retry);
+  `AI_MAX_PROVIDER_ATTEMPTS` default is now 8.
+- Single-shot calls pass the system instruction natively and get a longer per-call timeout (they return only
+  when the whole answer is ready); for the daily case each attempt gets about half the remaining budget so a
+  fallback still has time.
+- `assistant_phase4_multi_engine_actions_migration.sql` (applied) allows `daily_case` and `suggest` in
+  `ai_usage_events.action`.
+- `suggest-chapter-content` now imports supabase-js from `npm:` (pinned, same version as the other functions)
+  instead of esm.sh.

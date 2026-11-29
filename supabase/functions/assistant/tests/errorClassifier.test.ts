@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { classifyHttp, classifyThrown, cooldownMs, parseRetryAfter, shouldFallback, shouldRetrySame } from '../errorClassifier.ts'
-import { budgetConfigFromEnv } from '../costControl.ts'
-import { privacyPolicyFromEnv } from '../privacyPolicy.ts'
-import { routerConfigFromEnv } from '../aiRouter.ts'
+import { classifyHttp, classifyThrown, cooldownMs, parseRetryAfter, shouldFallback, shouldRetrySame } from '../../_shared/ai/errorClassifier.ts'
+import { budgetConfigFromEnv } from '../../_shared/ai/costControl.ts'
+import { privacyPolicyFromEnv } from '../../_shared/ai/privacyPolicy.ts'
+import { routerConfigFromEnv } from '../../_shared/ai/aiRouter.ts'
 
 const h = (o: Record<string, string>) => new Headers(o)
 

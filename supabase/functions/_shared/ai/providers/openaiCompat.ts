@@ -5,19 +5,20 @@
 
 import { classifyHttp, ProviderError } from '../errorClassifier.ts'
 import { toOpenAITools } from '../toolDefinitions.ts'
-import type {
-  ChatSession,
-  FetchLike,
-  JsonRequest,
-  OneShotResult,
-  ProviderId,
-  ProviderTarget,
-  RoundResult,
-  SessionInit,
-  TextRequest,
-  Tier,
-  ToolCall,
-  ToolResult,
+import {
+  ONE_SHOT_MIN_TIMEOUT_MS,
+  type ChatSession,
+  type FetchLike,
+  type JsonRequest,
+  type OneShotResult,
+  type ProviderId,
+  type ProviderTarget,
+  type RoundResult,
+  type SessionInit,
+  type TextRequest,
+  type Tier,
+  type ToolCall,
+  type ToolResult,
 } from '../providerTypes.ts'
 import { post, postForJson, readSse, stripJsonFence, type HttpOpts } from './http.ts'
 
@@ -79,9 +80,15 @@ export function createOpenAICompatTarget(cfg: OpenAICompatConfig): ProviderTarge
     return classifyHttp(cfg.provider, status, JSON.stringify(err), null)
   }
 
-  async function oneShot(messages: OAMessage[], maxTokens: number, extra: Record<string, unknown>, signal: AbortSignal): Promise<OneShotResult> {
+  async function oneShot(
+    req: { prompt: string; system?: string; timeoutMs?: number },
+    maxTokens: number,
+    extra: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<OneShotResult> {
+    const messages: OAMessage[] = [...(req.system ? [{ role: 'system' as const, content: req.system }] : []), { role: 'user', content: req.prompt }]
     const j = await postForJson<{ choices?: { message?: { content?: string | null } }[]; usage?: OAChunk['usage']; error?: OAChunk['error'] }>(
-      http(signal),
+      { ...http(signal), timeoutMs: req.timeoutMs ?? Math.max(cfg.timeoutMs, ONE_SHOT_MIN_TIMEOUT_MS) },
       url,
       headers,
       { model: cfg.model, messages, [cfg.maxTokensField]: maxTokens, ...(cfg.extraBody ?? {}), ...extra },
@@ -185,12 +192,12 @@ export function createOpenAICompatTarget(cfg: OpenAICompatConfig): ProviderTarge
           : cfg.jsonMode === 'object'
             ? { response_format: { type: 'json_object' } }
             : {}
-      const r = await oneShot([{ role: 'user', content: prompt }], req.maxOutputTokens, extra, signal)
+      const r = await oneShot({ ...req, prompt }, req.maxOutputTokens, extra, signal)
       return { ...r, text: stripJsonFence(r.text) }
     },
 
     generateText(req: TextRequest, signal: AbortSignal): Promise<OneShotResult> {
-      return oneShot([{ role: 'user', content: req.prompt }], req.maxOutputTokens, {}, signal)
+      return oneShot(req, req.maxOutputTokens, {}, signal)
     },
   }
 }

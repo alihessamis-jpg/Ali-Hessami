@@ -9,7 +9,7 @@
 
 import { classifyHttp, ProviderError } from '../errorClassifier.ts'
 import { toGeminiTools } from '../toolDefinitions.ts'
-import type { ChatSession, FetchLike, JsonRequest, OneShotResult, ProviderTarget, RoundResult, SessionInit, TextRequest, Tier, ToolCall, ToolResult } from '../providerTypes.ts'
+import { ONE_SHOT_MIN_TIMEOUT_MS, type ChatSession, type FetchLike, type JsonRequest, type OneShotResult, type ProviderTarget, type RoundResult, type SessionInit, type TextRequest, type Tier, type ToolCall, type ToolResult } from '../providerTypes.ts'
 import { post, postForJson, readSse, stripJsonFence, type HttpOpts } from './http.ts'
 import { envBool, type FactoryCtx, type ProviderFactory } from './common.ts'
 
@@ -107,8 +107,10 @@ export function createGeminiTarget(cfg: GeminiConfig): ProviderTarget {
       .map((p) => p.text ?? '')
       .join('')
 
-  async function oneShot(body: Record<string, unknown>, signal: AbortSignal): Promise<OneShotResult> {
-    const j = await postForJson<GeminiResponse>(http(signal), `${GEMINI_BASE}/models/${cfg.model}:generateContent`, headers, body)
+  async function oneShot(body: Record<string, unknown>, req: { system?: string; timeoutMs?: number }, signal: AbortSignal): Promise<OneShotResult> {
+    const o = { ...http(signal), timeoutMs: req.timeoutMs ?? Math.max(cfg.timeoutMs, ONE_SHOT_MIN_TIMEOUT_MS) }
+    const full = req.system ? { systemInstruction: { parts: [{ text: req.system }] }, ...body } : body
+    const j = await postForJson<GeminiResponse>(o, `${GEMINI_BASE}/models/${cfg.model}:generateContent`, headers, full)
     if (j.error) throw classifyHttp('gemini', j.error.code ?? 500, JSON.stringify(j.error))
     noteGeminiSuccess(cfg.model)
     return { text: textOf(j), usage: usageOf(j.usageMetadata) }
@@ -191,13 +193,14 @@ export function createGeminiTarget(cfg: GeminiConfig): ProviderTarget {
           contents: [{ role: 'user', parts: [{ text: req.prompt }] }],
           generationConfig: { responseMimeType: 'application/json', responseSchema: req.schema, maxOutputTokens: req.maxOutputTokens },
         },
+        req,
         signal,
       )
       return { ...r, text: stripJsonFence(r.text) }
     },
 
     generateText(req: TextRequest, signal: AbortSignal): Promise<OneShotResult> {
-      return oneShot({ contents: [{ role: 'user', parts: [{ text: req.prompt }] }], generationConfig: { maxOutputTokens: req.maxOutputTokens } }, signal)
+      return oneShot({ contents: [{ role: 'user', parts: [{ text: req.prompt }] }], generationConfig: { maxOutputTokens: req.maxOutputTokens } }, req, signal)
     },
   }
 }
