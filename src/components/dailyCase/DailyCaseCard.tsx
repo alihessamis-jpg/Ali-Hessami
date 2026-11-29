@@ -29,7 +29,7 @@ export function DailyCaseCard() {
         if (cancelled) return
         const dailyById = new Map(all.filter((x) => x.kind === 'daily').map((x) => [x.id, x.caseDate]))
         setStreak(caseStreak(allAttempts.filter((a) => a.completedAt && dailyById.has(a.caseId)).map((a) => dailyById.get(a.caseId)!), today))
-        let row = await ensureTodayCase(today)
+        const row = await ensureTodayCase(today)
         if (cancelled) return
         setC(row)
         if (row) setAttempts(allAttempts.filter((a) => a.caseId === row!.id))
