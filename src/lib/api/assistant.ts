@@ -1,6 +1,7 @@
-// Client for the `assistant` Supabase Edge Function (Assistant phase 2) and
-// the ai_conversations / ai_messages tables. The Anthropic key lives only in
-// the function; the browser only ever sends the signed-in user's JWT.
+// Client for the `assistant` Supabase Edge Function (Assistant phase 2/3 —
+// Nephron AI Multi-Engine) and the ai_conversations / ai_messages tables.
+// Every AI provider key lives only in the function; the browser only ever
+// sends the signed-in user's JWT and never chooses a provider.
 import { supabase } from '../supabaseClient'
 
 export type AssistantMode = 'study' | 'patient' | 'general'
@@ -16,12 +17,23 @@ export interface AssistantSource {
   text: string
 }
 
+/** Which engine answered (public metadata only — never keys or error details). */
+export interface AssistantEngine {
+  provider: string
+  label: string
+  model: string
+  fallback?: boolean
+}
+
+export const ENGINE_LABELS: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic' }
+
 export interface AssistantMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   sources: Record<string, AssistantSource>
   steps?: string[]
+  engine?: AssistantEngine | null
   createdAt: string
 }
 
@@ -39,12 +51,14 @@ export interface AssistantConversation {
 
 export interface StreamHandlers {
   onMeta?: (m: { conversationId: string; model: string; privacy: { identifiers_checked: number; redactions: number; leaked: number }; payloadPreview?: string }) => void
+  /** the engine now answering; `notice` is set when it replaced a limited/failed one */
+  onProvider?: (p: AssistantEngine & { attempt?: number; notice?: string }) => void
   onStep?: (text: string) => void
   onDelta?: (text: string) => void
   onReset?: () => void
   onFinal?: (text: string) => void
   onSources?: (sources: Record<string, AssistantSource>) => void
-  onDone?: (d: { messageId: string | null; conversationId: string; stop: string | null }) => void
+  onDone?: (d: { messageId: string | null; conversationId: string; stop: string | null; provider?: string; label?: string; model?: string; fallback?: boolean }) => void
   onError?: (message: string) => void
 }
 
@@ -114,6 +128,9 @@ export async function askAssistant(params: AskParams, h: StreamHandlers, signal?
       switch (event) {
         case 'meta':
           h.onMeta?.(d)
+          break
+        case 'provider':
+          h.onProvider?.(d)
           break
         case 'step':
           h.onStep?.(d.text)
@@ -209,6 +226,9 @@ export async function getConversation(id: string): Promise<{ conversation: Assis
       content: x.content,
       sources: x.sources ?? {},
       steps: x.meta?.steps ?? [],
+      engine: x.meta?.provider
+        ? { provider: x.meta.provider, label: ENGINE_LABELS[x.meta.provider] ?? x.meta.provider, model: x.meta.model ?? '', fallback: !!x.meta.fallback }
+        : null,
       createdAt: x.created_at,
     })),
   }

@@ -7,6 +7,7 @@ import {
   getPatientCaseText,
   makeFlashcards,
   transcribeAudio,
+  type AssistantEngine,
   type AssistantMode,
   type AssistantSource,
 } from '../../lib/api/assistant'
@@ -49,6 +50,10 @@ interface UiMessage {
   pending?: boolean
   error?: string
   stop?: string | null
+  /** engine that answered (or is answering) */
+  engine?: AssistantEngine | null
+  /** subtle Persian note when the answer moved to a fallback engine */
+  notice?: string | null
 }
 
 export interface AssistantChatProps {
@@ -116,6 +121,7 @@ export function AssistantChat({
   const [caseOpen, setCaseOpen] = useState(true)
   const [privacyNote, setPrivacyNote] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [engine, setEngine] = useState<AssistantEngine | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -131,7 +137,7 @@ export function AssistantChat({
     getConversation(initialConversationId)
       .then(({ messages: ms }) => {
         if (!alive) return
-        setMessages(ms.map((m) => ({ key: nextKey(), id: m.id, role: m.role, text: m.content, sources: m.sources, steps: m.steps ?? [] })))
+        setMessages(ms.map((m) => ({ key: nextKey(), id: m.id, role: m.role, text: m.content, sources: m.sources, steps: m.steps ?? [], engine: m.engine ?? null })))
       })
       .catch((e) => setToast(`بارگذاری گفت‌وگو ناموفق بود: ${e.message ?? e}`))
       .finally(() => alive && setLoadingHistory(false))
@@ -215,6 +221,11 @@ export function AssistantChat({
                 console.info('[assistant] request payload (dev only)', { privacy: m.privacy, model: m.model, payload: m.payloadPreview })
               }
             },
+            onProvider: (p) => {
+              const e = { provider: p.provider, label: p.label, model: p.model, fallback: p.fallback }
+              setEngine(e)
+              patch((m) => ({ ...m, engine: e, notice: p.notice ?? m.notice ?? null }))
+            },
             onStep: (t) => patch((m) => ({ ...m, steps: [...m.steps, t] })),
             onDelta: (t) => patch((m) => ({ ...m, text: m.text + t })),
             onReset: () => patch((m) => ({ ...m, text: '' })),
@@ -227,7 +238,13 @@ export function AssistantChat({
               patch((m) => ({ ...m, sources: s }))
             },
             onDone: (d) => {
-              patch((m) => ({ ...m, id: d.messageId, pending: false, stop: d.stop }))
+              patch((m) => ({
+                ...m,
+                id: d.messageId,
+                pending: false,
+                stop: d.stop,
+                engine: d.provider ? { provider: d.provider, label: d.label ?? d.provider, model: d.model ?? '', fallback: d.fallback } : m.engine,
+              }))
               if (speakRef.current && spokenText) speak(answerPlainText(delatex(spokenText), spokenSources, false))
             },
             onError: (e) => patch((m) => ({ ...m, pending: false, error: e })),
@@ -408,6 +425,12 @@ export function AssistantChat({
       )}
 
       {voiceNote && <p className="as-voice-note">{voiceNote}</p>}
+      {engine && (
+        <div className={busy ? 'as-engine-status live' : 'as-engine-status'} role="status" aria-live="polite" title={engine.model}>
+          <span className="as-engine-dot" aria-hidden="true" />
+          موتور: <span dir="ltr">{engine.label}</span>
+        </div>
+      )}
       <div className="as-composer">
         {voice.supported && (
           <button
@@ -520,6 +543,7 @@ function AnswerBubble({
             ))}
           </div>
         )}
+        {m.notice && <p className="as-engine-notice">{m.notice}</p>}
         {m.pending && !m.text && <p className="as-hint">در حال جست‌وجو در منابع…</p>}
         {m.text && <div className="as-ans" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />}
         {m.error && <p className="as-err">{m.error}</p>}
@@ -555,6 +579,13 @@ function AnswerBubble({
               })}
             </div>
           </details>
+        )}
+
+        {!m.pending && m.engine && !m.error && (
+          <div className="as-engine-meta" dir="ltr">
+            {m.engine.label}
+            {m.engine.model ? ` · ${m.engine.model}` : ''}
+          </div>
         )}
 
         {!m.pending && m.text && !m.error && (
