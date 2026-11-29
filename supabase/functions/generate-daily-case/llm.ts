@@ -67,11 +67,15 @@ async function geminiModels(): Promise<string[]> {
     }
   }
   geminiModelsCache = [...new Set(list)]
+  console.log('[daily-case] gemini models', geminiModelsCache.join(', '))
   return geminiModelsCache
 }
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504])
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// Cap one attempt, so a model that hangs cannot eat the whole budget and leave
+// the fallback models untried. A healthy flash call answers well inside this.
+const PER_TRY_MS = 55_000
 
 async function geminiGenerate(body: unknown, deadline: number): Promise<{ text: string; model: string }> {
   let lastErr = ''
@@ -82,18 +86,21 @@ async function geminiGenerate(body: unknown, deadline: number): Promise<{ text: 
       const left = deadline - Date.now()
       if (left < 8000) throw new LlmError(504, `time budget exhausted (${lastStatus} ${lastErr.slice(0, 200)})`)
       let res: Response
+      const t0 = Date.now()
       try {
         res = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY! },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(Math.min(180_000, left)),
+          signal: AbortSignal.timeout(Math.min(PER_TRY_MS, left)),
         })
       } catch (e) {
         lastStatus = 504
         lastErr = String((e as Error)?.message ?? e)
+        console.error('[daily-case] llm', model, `${Math.round((Date.now() - t0) / 1000)}s`, lastErr.slice(0, 120))
         continue
       }
+      console.log('[daily-case] llm', model, `${Math.round((Date.now() - t0) / 1000)}s`, res.status)
       if (res.ok) {
         const j = await res.json()
         // deno-lint-ignore no-explicit-any
