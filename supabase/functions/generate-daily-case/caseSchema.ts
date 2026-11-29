@@ -185,7 +185,10 @@ export function validateCase(c: CaseJson, sourceIds: Set<string>, figureIds: Set
       else {
         if (!q.model_answer?.trim()) errs.push(`${where}: question.model_answer is empty`)
         else if (!hasCiteOrNotFound(q.model_answer)) errs.push(`${where}: question.model_answer has no [S#] citation`)
-        if (!Array.isArray(q.rubric) || q.rubric.length < 2) errs.push(`${where}: question.rubric needs at least 2 key points`)
+        // One key point is thin but gradable. The prompt asks for 2–6; failing
+        // the whole case over a short rubric costs another ~90 s model call,
+        // which on a slow day is the difference between a case and no case.
+        if (!Array.isArray(q.rubric) || q.rubric.length < 1) errs.push(`${where}: question.rubric needs at least 1 key point`)
         if (!Array.isArray(q.hints) || q.hints.length < 1) errs.push(`${where}: question.hints needs at least 1 hint`)
         if (q.type === 'mcq') {
           if (!Array.isArray(q.options) || q.options.length < 4) errs.push(`${where}: mcq needs at least 4 options`)
