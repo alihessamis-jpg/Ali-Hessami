@@ -30,6 +30,7 @@ interface CaseRow {
   sources: Record<string, CaseSource> | null
   self_check: SelfCheckReport | null
   created_at: string
+  phase_at?: string | null
   case_topics?: { name: string; category: string } | null
 }
 
@@ -50,6 +51,7 @@ function caseToDomain(r: CaseRow): DailyCase {
     sources: r.sources ?? {},
     selfCheck: r.self_check,
     createdAt: r.created_at,
+    phaseAt: r.phase_at ?? null,
   }
 }
 
@@ -81,7 +83,7 @@ function attemptToDomain(r: AttemptRow): CaseAttempt {
   }
 }
 
-const LIST_COLS = 'id, case_date, kind, topic_id, difficulty, status, error, title, created_at, case_topics(name, category)'
+const LIST_COLS = 'id, case_date, kind, topic_id, difficulty, status, error, title, created_at, phase_at, case_topics(name, category)'
 
 /** Archive list — without the (large) case_json / sources columns. */
 export async function listDailyCases(): Promise<DailyCase[]> {
@@ -149,7 +151,38 @@ export function askCase(caseId: string, revealedThrough: number, answeredThrough
   return invoke<{ answer: string }>({ action: 'chat', caseId, revealedThrough, answeredThrough, question, history })
 }
 
-/** Polls a generating case until it is ready/failed (or the timeout passes). */
+/**
+ * A 'generating' case whose pipeline has not moved for this long was killed
+ * server-side (the edge worker hit its wall-clock limit mid-phase). It will
+ * never finish on its own, so polling it is pointless — ask for a new one.
+ * Matches STALE_MS in the generate-daily-case function.
+ */
+export const CASE_STALE_MS = 6 * 60_000
+
+export function isCaseStuck(c: DailyCase | null | undefined, now = Date.now()): boolean {
+  if (!c || c.status !== 'generating') return false
+  const last = new Date(c.phaseAt ?? c.createdAt).getTime()
+  return Number.isFinite(last) && now - last > CASE_STALE_MS
+}
+
+/**
+ * Today's daily case, (re)starting generation when there is none, when the
+ * last attempt failed, or when it was killed mid-flight. Asking the function
+ * for it is what clears a stale row, so this is the only safe way to land on
+ * today's case.
+ */
+export async function ensureTodayCase(date: string): Promise<DailyCase | null> {
+  const row = await getCaseForDate(date)
+  if (row && row.status !== 'failed' && !isCaseStuck(row)) return row
+  const { caseId } = await requestCase('daily')
+  return getDailyCase(caseId)
+}
+
+/**
+ * Polls a generating case until it is ready/failed. Returns the case still
+ * marked 'generating' if the pipeline stalled or the timeout passed, so the
+ * caller can restart it rather than showing a spinner that never resolves.
+ */
 export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, timeoutMs = 6 * 60_000): Promise<DailyCase> {
   const until = Date.now() + timeoutMs
   for (;;) {
@@ -157,7 +190,7 @@ export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, t
     if (!c) throw new Error('case disappeared')
     onTick?.(c)
     if (c.status !== 'generating') return c
-    if (Date.now() > until) throw new Error('ساخت کیس بیش از حد طول کشید؛ کمی بعد صفحه را تازه کنید.')
+    if (isCaseStuck(c) || Date.now() > until) return c
     await new Promise((r) => setTimeout(r, 5000))
   }
 }

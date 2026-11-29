@@ -43,6 +43,26 @@ const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const PHASE_BUDGET_MS = Number(Deno.env.get('DAILY_CASE_PHASE_MS') ?? 138_000)
 // A 'generating' row whose phase has not moved for this long was killed.
 const STALE_MS = 6 * 60_000
+// The wall-clock limit applies to the WORKER, not to one request: a chained
+// phase is usually served by the same warm worker and inherits whatever is
+// left of its life. Budget against time since boot, never against this
+// request's start, or the model call is killed mid-flight and the row is left
+// stuck on 'generating' with no error (the worker dies before any catch runs).
+const WALL_CLOCK_MS = Number(Deno.env.get('DAILY_CASE_WALL_MS') ?? 150_000)
+const WALL_SAFETY_MS = 12_000 // room to persist the row and chain the next phase
+const MIN_PHASE_MS = 30_000 // below this a model call cannot finish — hand off
+// A chained request can be routed back to this same dying worker, so a handoff
+// may need repeating until it is reaped. HANDOFF_WAIT_MS * MAX_HANDOFFS must
+// outlast the window in which a worker is too old to take a phase
+// (WALL_CLOCK_MS - MIN_PHASE_MS - WALL_SAFETY_MS ≈ 42 s by default).
+const HANDOFF_WAIT_MS = 4_000
+const MAX_HANDOFFS = 12
+const BOOT_AT = Date.now() // module eval happens once per worker boot
+
+/** Milliseconds this worker can still safely spend before it is reaped. */
+function remainingWallMs() {
+  return WALL_CLOCK_MS - (Date.now() - BOOT_AT) - WALL_SAFETY_MS
+}
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -401,6 +421,8 @@ interface Work {
   missingDrugs: string[]
   attempt: number
   errs: string[]
+  /** consecutive times this phase was handed to a new invocation for time */
+  handoffs?: number
   draft?: CaseJson
   model?: string
   check?: SelfCheck & { repaired?: boolean; skipped?: string }
@@ -453,11 +475,29 @@ async function chain(caseId: string, owner: string) {
 /** Runs the row's current phase (one model call) and chains the next one. */
 async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
   const started = Date.now()
-  const deadline = started + PHASE_BUDGET_MS
   const { data: row } = await db.from('daily_cases').select('status, phase, work').eq('id', caseId).eq('owner_id', owner).maybeSingle()
   if (!row || row.status !== 'generating' || !row.work) return
   const w = row.work as Work
   const phase = row.phase as Phase
+
+  // Only promise the model what this worker can actually sit through.
+  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs())
+  if (budget < MIN_PHASE_MS) {
+    // This worker is nearly out of time. Re-chain so a fresh one picks the
+    // phase up; the row keeps its phase and work, so nothing is recomputed.
+    const handoffs = (w.handoffs ?? 0) + 1
+    if (handoffs > MAX_HANDOFFS) throw new Error(`phase "${phase}" could not get a worker with enough time left`)
+    console.log('[daily-case] handoff', caseId, phase, `#${handoffs}`, `${Math.round(budget / 1000)}s left`)
+    // setPhase refreshes phase_at, which also tells the wall-clock guard that
+    // the phase is alive in another invocation and must not be failed.
+    await setPhase(db, caseId, phase, { ...w, handoffs })
+    // Pause first: an immediate re-chain is likely to be routed straight back
+    // to this same worker, which would spend the handoff budget in a second.
+    await new Promise((r) => setTimeout(r, HANDOFF_WAIT_MS))
+    return chain(caseId, owner)
+  }
+  if (w.handoffs) w.handoffs = 0
+  const deadline = started + budget
   const prompt = genPrompt({ topic: w.topic, difficulty: w.difficulty, patientSeed: w.seed, avoid: w.avoid, sources: w.sources, figures: w.figures, missingDrugs: w.missingDrugs })
   const srcIds = new Set(w.sources.map((s) => s.id))
   const figIds = new Set(w.figures.map((f) => f.id))
@@ -555,13 +595,49 @@ async function finalize(db: SupabaseClient, owner: string, caseId: string, w: Wo
 async function failCase(db: SupabaseClient, caseId: string, e: unknown) {
   const msg = e instanceof LlmError ? `AI (${e.status}): ${e.message}` : String((e as Error)?.message ?? e)
   console.error('[daily-case] failed', caseId, msg)
-  await db.from('daily_cases').update({ status: 'failed', error: msg.slice(0, 1000), work: null }).eq('id', caseId)
+  // only a row still in flight — never clobber one that just went ready
+  await db.from('daily_cases').update({ status: 'failed', error: msg.slice(0, 1000), work: null, phase: null }).eq('id', caseId).eq('status', 'generating')
 }
 
-function background(job: Promise<unknown>) {
+/**
+ * Marks the case failed because this worker is about to be reaped — unless the
+ * row has moved on since this invocation started, which means a handoff or the
+ * next phase is running elsewhere and this worker no longer owns the case.
+ */
+async function failIfAbandoned(db: SupabaseClient, caseId: string, what: string, since: number) {
+  const { data } = await db.from('daily_cases').select('status, phase_at').eq('id', caseId).maybeSingle()
+  if (!data || data.status !== 'generating') return
+  if (data.phase_at && new Date(data.phase_at).getTime() > since) return
+  await failCase(db, caseId, new Error(`ساخت کیس در مرحلهٔ ${what} به سقف زمانی سرور خورد`))
+}
+
+/**
+ * Runs `job` as background work with a guard that fires just before the worker
+ * hits its wall-clock limit. Without it a reaped worker leaves the row on
+ * 'generating' forever: the kill is external, so no catch block ever runs and
+ * no error is recorded — the card then polls a dead row indefinitely.
+ */
+function background(db: SupabaseClient, caseId: string, what: string, job: Promise<unknown>) {
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime
-  if (rt?.waitUntil) rt.waitUntil(job)
+  const since = Date.now()
+  let settled = false
+  const guard = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      if (settled) return resolve()
+      console.error('[daily-case] wall-clock guard fired during', what, caseId)
+      failIfAbandoned(db, caseId, what, since)
+        .catch(() => {})
+        .finally(() => resolve())
+    }, Math.max(1_000, remainingWallMs()))
+    job.finally(() => {
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+  const done = Promise.allSettled([job, guard])
+  if (rt?.waitUntil) rt.waitUntil(done)
 }
 
 /** Creates the placeholder row and starts the pipeline in the background. Returns the row id. */
@@ -591,7 +667,7 @@ async function startGeneration(db: SupabaseClient, owner: string, kind: 'daily' 
     }
     throw error
   }
-  background(prepareCase(db, owner, row.id, topic, difficulty).catch((e) => failCase(db, row.id, e)))
+  background(db, row.id, 'retrieval', prepareCase(db, owner, row.id, topic, difficulty).catch((e) => failCase(db, row.id, e)))
   return { caseId: row.id, status: 'generating' }
 }
 
@@ -742,7 +818,7 @@ Deno.serve(async (req) => {
     if (body.action === 'step') {
       if (!viaSecret || !isUuid(body.caseId)) return json({ error: 'forbidden' }, 403)
       const caseId = body.caseId as string
-      background(runPhase(db, owner, caseId).catch((e) => failCase(db, caseId, e)))
+      background(db, caseId, 'generation', runPhase(db, owner, caseId).catch((e) => failCase(db, caseId, e)))
       return json({ accepted: true }, 202)
     }
     if (body.action === 'generate') {
