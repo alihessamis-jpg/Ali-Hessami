@@ -27,14 +27,22 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { callJson, callText, LlmError, PROVIDER } from './llm.ts'
 import {
+  CASE_PART1_SCHEMA,
+  CASE_PART2_SCHEMA,
   CASE_SCHEMA,
   FEEDBACK_SCHEMA,
   NOT_FOUND_FA,
+  PART1_KEYS,
+  PART2_KEYS,
   SELF_CHECK_SCHEMA,
   STAGE_KEYS,
   type CaseJson,
+  type CasePart1,
+  type CasePart2,
   type SelfCheck,
+  mergeParts,
   validateCase,
+  validatePart1,
   citedIds,
 } from './caseSchema.ts'
 
@@ -45,6 +53,37 @@ const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const PHASE_BUDGET_MS = Number(Deno.env.get('DAILY_CASE_PHASE_MS') ?? 138_000)
 // A 'generating' row whose phase has not moved for this long was killed.
 const STALE_MS = 6 * 60_000
+// The wall-clock limit applies to the WORKER, not to one request: a chained
+// phase is usually served by the same warm worker and inherits whatever is
+// left of its life. Budget against time since boot, never against this
+// request's start, or the model call is killed mid-flight and the row is left
+// stuck on 'generating' with no error (the worker dies before any catch runs).
+const WALL_CLOCK_MS = Number(Deno.env.get('DAILY_CASE_WALL_MS') ?? 150_000)
+const WALL_SAFETY_MS = 12_000 // room to persist the row and chain the next phase
+const MIN_PHASE_MS = 30_000 // below this a model call cannot finish — hand off
+// A chained request can be routed back to this same dying worker, so a handoff
+// may need repeating until it is reaped. HANDOFF_WAIT_MS * MAX_HANDOFFS must
+// outlast the window in which a worker is too old to take a phase
+// (WALL_CLOCK_MS - MIN_PHASE_MS - WALL_SAFETY_MS ≈ 42 s by default).
+const HANDOFF_WAIT_MS = 4_000
+const MAX_HANDOFFS = 12
+const BOOT_AT = Date.now() // module eval happens once per worker boot
+// On a topic with many long passages one generation call can outlive a whole
+// worker. Rather than losing the day's case, retry on a fresh worker with a
+// smaller prompt: fewer passages, shorter excerpts, fewer figures listed.
+const MAX_GEN_TIMEOUTS = 2
+// The watchdog fires at remainingWallMs(), so a phase must give up strictly
+// earlier than that — otherwise the two race and the watchdog fails the case
+// in the moment the phase is persisting its retry. This is that head start.
+const GUARD_MARGIN_MS = 10_000
+const LEAN_SOURCES = 12
+const LEAN_CHARS = 1100
+const LEAN_FIGURES = 20
+
+/** Milliseconds this worker can still safely spend before it is reaped. */
+function remainingWallMs() {
+  return WALL_CLOCK_MS - (Date.now() - BOOT_AT) - WALL_SAFETY_MS
+}
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -390,8 +429,12 @@ async function pickDifficulty(db: SupabaseClient, owner: string): Promise<(typeo
 // (x-case-secret). Progress lives on the row: phase, phase_at, work (the
 // retrieved sources and validator errors; cleared when the case is ready).
 //
-//   retrieve → generate (≤2 attempts, validated) → check → [repair] → ready
-type Phase = 'generate' | 'check' | 'repair'
+// A whole case is also too much OUTPUT for one worker (10–15 k tokens at
+// flash speeds runs past 150 s), so generation itself is two phases: the
+// first four stages, then the last three plus the closing fields.
+//
+//   retrieve → generate → generate2 → check → [repair] → ready
+type Phase = 'generate' | 'generate2' | 'check' | 'repair'
 
 interface Work {
   topic: Topic
@@ -403,6 +446,12 @@ interface Work {
   missingDrugs: string[]
   attempt: number
   errs: string[]
+  /** consecutive times this phase was handed to a new invocation for time */
+  handoffs?: number
+  /** generation calls that ran out of time (each one shrinks the prompt) */
+  timeouts?: number
+  /** first half of the case, written by the 'generate' phase */
+  half?: CasePart1
   draft?: CaseJson
   model?: string
   check?: SelfCheck & { repaired?: boolean; skipped?: string }
@@ -436,7 +485,13 @@ async function prepareCase(db: SupabaseClient, owner: string, caseId: string, to
 }
 
 async function setPhase(db: SupabaseClient, caseId: string, phase: Phase, work: Work) {
-  const { error } = await db.from('daily_cases').update({ phase, phase_at: new Date().toISOString(), work }).eq('id', caseId)
+  // 'generating' only: a row that has already failed or gone ready must never
+  // be pulled back into the pipeline by a late-arriving phase update.
+  const { error } = await db
+    .from('daily_cases')
+    .update({ phase, phase_at: new Date().toISOString(), work })
+    .eq('id', caseId)
+    .eq('status', 'generating')
   if (error) throw error
 }
 
@@ -455,39 +510,102 @@ async function chain(caseId: string, owner: string) {
 /** Runs the row's current phase (one model call) and chains the next one. */
 async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
   const started = Date.now()
-  const deadline = started + PHASE_BUDGET_MS
   const { data: row } = await db.from('daily_cases').select('status, phase, work').eq('id', caseId).eq('owner_id', owner).maybeSingle()
   if (!row || row.status !== 'generating' || !row.work) return
   const w = row.work as Work
   const phase = row.phase as Phase
+
+  // Only promise the model what this worker can actually sit through.
+  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs() - GUARD_MARGIN_MS)
+  if (budget < MIN_PHASE_MS) {
+    // This worker is nearly out of time. Re-chain so a fresh one picks the
+    // phase up; the row keeps its phase and work, so nothing is recomputed.
+    const handoffs = (w.handoffs ?? 0) + 1
+    if (handoffs > MAX_HANDOFFS) throw new Error(`phase "${phase}" could not get a worker with enough time left`)
+    console.log('[daily-case] handoff', caseId, phase, `#${handoffs}`, `${Math.round(budget / 1000)}s left`)
+    // setPhase refreshes phase_at, which also tells the wall-clock guard that
+    // the phase is alive in another invocation and must not be failed.
+    await setPhase(db, caseId, phase, { ...w, handoffs })
+    // Pause first: an immediate re-chain is likely to be routed straight back
+    // to this same worker, which would spend the handoff budget in a second.
+    await new Promise((r) => setTimeout(r, HANDOFF_WAIT_MS))
+    return chain(caseId, owner)
+  }
+  if (w.handoffs) w.handoffs = 0
+  const deadline = started + budget
   const prompt = genPrompt({ topic: w.topic, difficulty: w.difficulty, patientSeed: w.seed, avoid: w.avoid, sources: w.sources, figures: w.figures, missingDrugs: w.missingDrugs })
   const srcIds = new Set(w.sources.map((s) => s.id))
   const figIds = new Set(w.figures.map((f) => f.id))
 
-  if (phase === 'generate') {
-    const p = w.attempt === 0 ? prompt : `${prompt}\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return the complete case again:\n- ${w.errs.join('\n- ')}`
+  if (phase === 'generate' || phase === 'generate2') {
+    const half = phase === 'generate2'
+    const task = half
+      ? `\n\nWRITE PART 2 OF 2. The first half of this case is already written and is given below; keep every detail of it consistent (same patient, same numbers) and do NOT repeat it. Return ONLY: stages for ${PART2_KEYS.join(', ')} (in that order), plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found.\n\nPART 1 ALREADY WRITTEN:\n${JSON.stringify(w.half)}`
+      : `\n\nWRITE PART 1 OF 2. Return ONLY the title, the patient, and the stages for ${PART1_KEYS.join(', ')} (in that order) — nothing else. The remaining stages, the diagnosis and the management plan are written in a second pass, so do not reveal or decide them here beyond what these four stages legitimately contain.`
+    const retry = w.errs.length ? `\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return this part again:\n- ${w.errs.join('\n- ')}` : ''
+    const p = `${prompt}${task}${retry}`
     w.attempt++
     let errs: string[]
     let value: CaseJson | null = null
+    let part1: CasePart1 | null = null
     try {
-      const r = await callJson<CaseJson>(GEN_SYSTEM, p, CASE_SCHEMA, { maxTokens: 20000, deadline, effort: 'medium' })
-      w.model = r.model
-      value = r.value
-      errs = validateCase(r.value, srcIds, figIds)
+      if (half) {
+        const r = await callJson<CasePart2>(GEN_SYSTEM, p, CASE_PART2_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
+        w.model = r.model
+        value = mergeParts(w.half!, r.value)
+        errs = validateCase(value, srcIds, figIds)
+      } else {
+        const r = await callJson<CasePart1>(GEN_SYSTEM, p, CASE_PART1_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
+        w.model = r.model
+        part1 = r.value
+        errs = validatePart1(r.value, figIds)
+      }
     } catch (e) {
+      // The provider ran past the time this worker had. The prompt is the only
+      // thing we control, so shrink it and start the phase again on a fresh
+      // worker; failing the day's case is the last resort.
+      if (e instanceof LlmError && e.status === 504) {
+        const timeouts = (w.timeouts ?? 0) + 1
+        if (timeouts > MAX_GEN_TIMEOUTS) throw e
+        console.log('[daily-case] generate timed out', caseId, `#${timeouts}`, '— retrying with a smaller prompt')
+        w.timeouts = timeouts
+        w.attempt--
+        w.sources = w.sources.slice(0, LEAN_SOURCES).map((s) => ({ ...s, text: s.text.slice(0, LEAN_CHARS) }))
+        w.figures = w.figures.slice(0, LEAN_FIGURES)
+        await setPhase(db, caseId, phase, w)
+        return chain(caseId, owner)
+      }
       if (!(e instanceof SyntaxError)) throw e
       errs = ['output was not valid JSON (it was probably cut off — be more concise)']
     }
-    console.log('[daily-case] generate attempt', w.attempt, `${Math.round((Date.now() - started) / 1000)}s`, errs.length ? JSON.stringify(errs.slice(0, 10)) : 'valid')
-    if (!errs.length && value) {
-      w.draft = value
+    console.log('[daily-case]', phase, 'attempt', w.attempt, `${Math.round((Date.now() - started) / 1000)}s`, errs.length ? JSON.stringify(errs.slice(0, 10)) : 'valid')
+    if (!errs.length) {
       w.errs = []
-      await setPhase(db, caseId, 'check', w)
+      w.attempt = 0
+      if (part1) {
+        // first half accepted → write the second half in a fresh invocation
+        w.half = part1
+        await setPhase(db, caseId, 'generate2', w)
+        return chain(caseId, owner)
+      }
+      if (value) {
+        w.draft = value
+        await setPhase(db, caseId, 'check', w)
+        return chain(caseId, owner)
+      }
+    }
+    if (w.attempt >= 2) throw new Error(`${phase} failed validation twice: ${errs.slice(0, 6).join(' | ')}`)
+    w.errs = errs
+    // A merged-case fault that lives in the first half (its title or its four
+    // stages) cannot be fixed by rewriting the second half, so go back a pass.
+    const inFirstHalf = half && errs.some((e) => e.startsWith('title') || /^stages\[[0-3]\]/.test(e))
+    if (inFirstHalf) {
+      // keep the attempt count, so a fault that keeps coming back still fails
+      w.half = undefined
+      await setPhase(db, caseId, 'generate', w)
       return chain(caseId, owner)
     }
-    if (w.attempt >= 2) throw new Error(`case failed validation twice: ${errs.slice(0, 6).join(' | ')}`)
-    w.errs = errs
-    await setPhase(db, caseId, 'generate', w)
+    await setPhase(db, caseId, phase, w)
     return chain(caseId, owner)
   }
 
@@ -557,13 +675,49 @@ async function finalize(db: SupabaseClient, owner: string, caseId: string, w: Wo
 async function failCase(db: SupabaseClient, caseId: string, e: unknown) {
   const msg = e instanceof LlmError ? `AI (${e.status}): ${e.message}` : String((e as Error)?.message ?? e)
   console.error('[daily-case] failed', caseId, msg)
-  await db.from('daily_cases').update({ status: 'failed', error: msg.slice(0, 1000), work: null }).eq('id', caseId)
+  // only a row still in flight — never clobber one that just went ready
+  await db.from('daily_cases').update({ status: 'failed', error: msg.slice(0, 1000), work: null, phase: null }).eq('id', caseId).eq('status', 'generating')
 }
 
-function background(job: Promise<unknown>) {
+/**
+ * Marks the case failed because this worker is about to be reaped — unless the
+ * row has moved on since this invocation started, which means a handoff or the
+ * next phase is running elsewhere and this worker no longer owns the case.
+ */
+async function failIfAbandoned(db: SupabaseClient, caseId: string, what: string, since: number) {
+  const { data } = await db.from('daily_cases').select('status, phase_at').eq('id', caseId).maybeSingle()
+  if (!data || data.status !== 'generating') return
+  if (data.phase_at && new Date(data.phase_at).getTime() > since) return
+  await failCase(db, caseId, new Error(`ساخت کیس در مرحلهٔ ${what} به سقف زمانی سرور خورد`))
+}
+
+/**
+ * Runs `job` as background work with a guard that fires just before the worker
+ * hits its wall-clock limit. Without it a reaped worker leaves the row on
+ * 'generating' forever: the kill is external, so no catch block ever runs and
+ * no error is recorded — the card then polls a dead row indefinitely.
+ */
+function background(db: SupabaseClient, caseId: string, what: string, job: Promise<unknown>) {
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime
-  if (rt?.waitUntil) rt.waitUntil(job)
+  const since = Date.now()
+  let settled = false
+  const guard = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      if (settled) return resolve()
+      console.error('[daily-case] wall-clock guard fired during', what, caseId)
+      failIfAbandoned(db, caseId, what, since)
+        .catch(() => {})
+        .finally(() => resolve())
+    }, Math.max(1_000, remainingWallMs()))
+    job.finally(() => {
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+  const done = Promise.allSettled([job, guard])
+  if (rt?.waitUntil) rt.waitUntil(done)
 }
 
 /** Creates the placeholder row and starts the pipeline in the background. Returns the row id. */
@@ -593,7 +747,7 @@ async function startGeneration(db: SupabaseClient, owner: string, kind: 'daily' 
     }
     throw error
   }
-  background(prepareCase(db, owner, row.id, topic, difficulty).catch((e) => failCase(db, row.id, e)))
+  background(db, row.id, 'retrieval', prepareCase(db, owner, row.id, topic, difficulty).catch((e) => failCase(db, row.id, e)))
   return { caseId: row.id, status: 'generating' }
 }
 
@@ -745,7 +899,7 @@ Deno.serve(async (req) => {
     if (body.action === 'step') {
       if (!viaSecret || !isUuid(body.caseId)) return json({ error: 'forbidden' }, 403)
       const caseId = body.caseId as string
-      background(runPhase(db, owner, caseId).catch((e) => failCase(db, caseId, e)))
+      background(db, caseId, 'generation', runPhase(db, owner, caseId).catch((e) => failCase(db, caseId, e)))
       return json({ accepted: true }, 202)
     }
     if (body.action === 'generate') {

@@ -5,6 +5,7 @@ import {
   deleteCaseImage,
   getDailyCase,
   gradeStage,
+  isCaseStuck,
   listCaseAttempts,
   listCaseImages,
   saveAttempt,
@@ -147,6 +148,21 @@ export function DailyCasePage() {
   if (!c) return null
 
   if (c.status === 'generating') {
+    // A row whose pipeline stopped moving was killed server-side; a spinner
+    // here would never resolve, so say so and send the user back.
+    if (isCaseStuck(c)) {
+      return (
+        <div className="np-page" dir="rtl">
+          <div className="np-card np-fa">
+            <h2>ساخت این کیس ناتمام ماند</h2>
+            <p className="np-small">پردازش روی سرور نیمه‌کاره متوقف شده است. از صفحهٔ «امروز» یا آرشیو، کیس جدید بسازید.</p>
+            <Link to="/daily-case" className="td-outline">
+              بازگشت به آرشیو
+            </Link>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="np-page" dir="rtl">
         <div className="np-card dc-wait np-fa">

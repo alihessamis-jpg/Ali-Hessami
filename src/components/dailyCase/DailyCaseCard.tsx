@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getCaseForDate, getDailyCase, listCaseAttempts, listDailyCases, requestCase, waitForCase } from '../../lib/api/dailyCases'
+import { ensureTodayCase, listCaseAttempts, listDailyCases, requestCase, waitForCase } from '../../lib/api/dailyCases'
 import { caseStatus, caseStreak, CATEGORY_LABEL, tehranToday } from '../../lib/dailyCase'
 import { describeError } from '../../lib/debugError'
 import { toPersianDigits } from '../../lib/shamsi'
@@ -29,17 +29,29 @@ export function DailyCaseCard() {
         if (cancelled) return
         const dailyById = new Map(all.filter((x) => x.kind === 'daily').map((x) => [x.id, x.caseDate]))
         setStreak(caseStreak(allAttempts.filter((a) => a.completedAt && dailyById.has(a.caseId)).map((a) => dailyById.get(a.caseId)!), today))
-        let row = await getCaseForDate(today)
-        if (!row || row.status === 'failed') {
-          const { caseId } = await requestCase('daily')
-          row = await getDailyCase(caseId)
-        }
+        const row = await ensureTodayCase(today)
         if (cancelled) return
         setC(row)
         if (row) setAttempts(allAttempts.filter((a) => a.caseId === row!.id))
         // still generating → keep polling quietly
         if (row?.status === 'generating') {
-          const done = await waitForCase(row.id, (x) => !cancelled && setC(x))
+          let done = await waitForCase(row.id, (x) => !cancelled && setC(x))
+          // Still 'generating' means the pipeline died (the edge worker was
+          // reaped mid-phase), so the row will never finish. Ask for today's
+          // case again — the function drops the stale row and starts over —
+          // and follow the new one instead of spinning forever.
+          if (!cancelled && done.status === 'generating') {
+            const fresh = await ensureTodayCase(today)
+            if (cancelled) return
+            if (fresh && fresh.id !== done.id) {
+              setC(fresh)
+              setAttempts(allAttempts.filter((a) => a.caseId === fresh.id))
+              done = fresh.status === 'generating' ? await waitForCase(fresh.id, (x) => !cancelled && setC(x)) : fresh
+            }
+            if (!cancelled && done.status === 'generating') {
+              setError('ساخت کیس امروز ناتمام ماند. دوباره تلاش کنید یا کمی بعد صفحه را تازه کنید.')
+            }
+          }
           if (!cancelled) setC(done)
         }
       } catch (e) {

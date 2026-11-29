@@ -71,7 +71,9 @@ async function run<T>(
     // every engine only produced unusable JSON → let callers treat it like a parse error
     if (errors.length && errors.every((a) => a.kind === 'invalid_output')) throw new SyntaxError('model output was not valid JSON')
     const limited = errors.length > 0 && errors.every((a) => ['rate_limit', 'quota', 'cooldown'].includes(a.kind ?? ''))
-    throw new LlmError(limited ? 429 : r.code === 'auth' ? 401 : 503, r.message, r.code)
+    // 504 = "ran out of time / prompt too big somewhere": callers may retry with a smaller prompt
+    const slow = errors.some((a) => a.kind === 'timeout' || a.kind === 'too_large')
+    throw new LlmError(limited ? 429 : r.code === 'auth' ? 401 : slow ? 504 : 503, r.message, r.code)
   }
   return { value: r.value, provider: r.target.provider, model: r.target.model, modelLabel: label(r.target.provider, r.target.model) }
 }

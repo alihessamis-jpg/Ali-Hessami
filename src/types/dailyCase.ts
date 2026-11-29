@@ -91,6 +91,8 @@ export interface DailyCase {
   sources: Record<string, CaseSource>
   selfCheck: SelfCheckReport | null
   createdAt: string
+  /** when the generation pipeline last moved; null once the case is ready */
+  phaseAt?: string | null
 }
 
 export interface StageFeedback {

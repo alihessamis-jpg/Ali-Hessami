@@ -53,6 +53,14 @@ describe('single-shot calls (daily case, chapter suggestions)', () => {
     expect((e as LlmError).message).toMatch(/موتور/)
   })
 
+  it('an engine timing out / prompt too large → LlmError 504 (daily case then retries with a smaller prompt)', async () => {
+    const m = mockFetch({ [HOST.gemini]: [jsonRes(503, 'overloaded')], [HOST.groq]: [jsonRes(413, 'Request too large for model')] })
+    const { deps } = makeDeps([geminiTarget(m.fetch), compatTarget('groq', m.fetch)])
+    const e = await routedJson(deps, 'S', 'P', SCHEMA, opts()).catch((x) => x)
+    expect(e).toBeInstanceOf(LlmError)
+    expect((e as LlmError).status).toBe(504)
+  })
+
   it('every engine returned broken JSON → SyntaxError (daily case then retries with feedback)', async () => {
     const m = mockFetch({
       [HOST.gemini]: [jsonRes(200, { candidates: [{ content: { parts: [{ text: '{"score": 7' }] } }] })],
