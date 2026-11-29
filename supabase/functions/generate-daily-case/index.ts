@@ -62,6 +62,10 @@ const BOOT_AT = Date.now() // module eval happens once per worker boot
 // worker. Rather than losing the day's case, retry on a fresh worker with a
 // smaller prompt: fewer passages, shorter excerpts, fewer figures listed.
 const MAX_GEN_TIMEOUTS = 2
+// The watchdog fires at remainingWallMs(), so a phase must give up strictly
+// earlier than that — otherwise the two race and the watchdog fails the case
+// in the moment the phase is persisting its retry. This is that head start.
+const GUARD_MARGIN_MS = 10_000
 const LEAN_SOURCES = 12
 const LEAN_CHARS = 1100
 const LEAN_FIGURES = 20
@@ -465,7 +469,13 @@ async function prepareCase(db: SupabaseClient, owner: string, caseId: string, to
 }
 
 async function setPhase(db: SupabaseClient, caseId: string, phase: Phase, work: Work) {
-  const { error } = await db.from('daily_cases').update({ phase, phase_at: new Date().toISOString(), work }).eq('id', caseId)
+  // 'generating' only: a row that has already failed or gone ready must never
+  // be pulled back into the pipeline by a late-arriving phase update.
+  const { error } = await db
+    .from('daily_cases')
+    .update({ phase, phase_at: new Date().toISOString(), work })
+    .eq('id', caseId)
+    .eq('status', 'generating')
   if (error) throw error
 }
 
@@ -490,7 +500,7 @@ async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
   const phase = row.phase as Phase
 
   // Only promise the model what this worker can actually sit through.
-  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs())
+  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs() - GUARD_MARGIN_MS)
   if (budget < MIN_PHASE_MS) {
     // This worker is nearly out of time. Re-chain so a fresh one picks the
     // phase up; the row keeps its phase and work, so nothing is recomputed.
