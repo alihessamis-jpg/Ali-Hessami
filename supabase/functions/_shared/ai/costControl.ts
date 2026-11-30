@@ -18,7 +18,7 @@ import { envBool, envNum } from './providers/common.ts'
 export interface UsageEvent {
   ownerId: string | null
   conversationId: string | null
-  action: 'chat' | 'flashcards' | 'translate' | 'transcribe'
+  action: 'chat' | 'flashcards' | 'translate' | 'transcribe' | 'daily_case' | 'suggest'
   mode: Mode
   provider: ProviderId
   model: string

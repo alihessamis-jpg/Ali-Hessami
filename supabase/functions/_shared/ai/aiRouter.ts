@@ -14,7 +14,7 @@
 // the failed attempt is cleared, never appended to.
 
 import { cooldownMs, ProviderError, shouldFallback, shouldRetrySame } from './errorClassifier.ts'
-import type { BudgetBlock, BudgetGuard } from './costControl.ts'
+import type { BudgetBlock, BudgetGuard, UsageEvent } from './costControl.ts'
 import { HealthStore, targetKey } from './providerHealth.ts'
 import { eligibleTargets, type PrivacyPolicy } from './privacyPolicy.ts'
 import { anthropicFactory } from './providers/anthropic.ts'
@@ -58,7 +58,7 @@ export function routerConfigFromEnv(env: EnvReader): RouterConfig {
     : DEFAULT_ORDER
   return {
     order,
-    maxAttempts: Math.max(1, Math.min(20, envNum(env, 'AI_MAX_PROVIDER_ATTEMPTS', 6))),
+    maxAttempts: Math.max(1, Math.min(20, envNum(env, 'AI_MAX_PROVIDER_ATTEMPTS', 8))),
     timeoutMs: Math.max(2000, envNum(env, 'AI_PROVIDER_TIMEOUT_MS', 45_000)),
     totalDeadlineMs: Math.max(10_000, envNum(env, 'AI_TOTAL_DEADLINE_MS', 140_000)),
     sameProviderRetries: Math.max(0, Math.min(3, envNum(env, 'AI_SAME_PROVIDER_RETRIES', 1))),
@@ -166,7 +166,7 @@ export async function safeExecute(call: ToolCall, run: (name: string, args: Reco
 // ------------------------------------------------------------------ shared attempt loop
 interface LoopCtx<T> {
   mode: Mode
-  action: 'chat' | 'flashcards' | 'translate'
+  action: UsageEvent['action']
   needTools: boolean
   ownerId: string | null
   conversationId: string | null
@@ -202,8 +202,10 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
   let previousLimited = false
 
   try {
-    for (const t of eligible) {
+    for (const [ti, t] of eligible.entries()) {
       const key = targetKey(t)
+      // when the next target is another model of the same provider, moving on IS the retry
+      const nextSameProvider = eligible[ti + 1]?.provider === t.provider
       if (used >= cfg.maxAttempts || now() >= deadline) break
       const left = deps.health.remaining(key)
       if (left > 0) {
@@ -250,7 +252,7 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
           log('provider attempt failed', { target: key, kind: e.kind, status: e.status, detail: e.detail.slice(0, 300) })
           await deps.budget.record({ ownerId: c.ownerId, conversationId: c.conversationId, action: c.action, mode: c.mode, provider: t.provider, model: t.model, paid: t.tier === 'paid', outcome: 'error', errorKind: e.kind, usage: usage.value, costUsd: deps.budget.cost(t, usage.value) })
 
-          if (shouldRetrySame(e) && tryNo < cfg.sameProviderRetries && now() < deadline) {
+          if (shouldRetrySame(e) && !(nextSameProvider && shouldFallback(e)) && tryNo < cfg.sameProviderRetries && now() < deadline) {
             const wait = cfg.retryBaseMs * 2 ** tryNo + random() * cfg.retryBaseMs
             await sleep(Math.min(wait, Math.max(0, deadline - now())))
             continue
@@ -356,7 +358,7 @@ export async function routeChat(deps: RouterDeps, req: ChatRequest): Promise<Cha
 // ------------------------------------------------------------------ one-shot (JSON / text)
 export interface OneShotRequest<T> {
   mode: Mode
-  action: 'flashcards' | 'translate'
+  action: UsageEvent['action']
   run: (t: ProviderTarget, signal: AbortSignal) => Promise<OneShotResult>
   /** null = unusable output (e.g. invalid JSON) → next provider */
   validate: (text: string) => T | null

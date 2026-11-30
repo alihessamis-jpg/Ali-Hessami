@@ -1,10 +1,10 @@
 // Test helpers: mocked provider HTTP responses (no real API calls, no credits).
-import { BudgetGuard, type BudgetConfig, type SpendSummary, type UsageEvent, type UsageStore } from '../costControl.ts'
-import { HealthStore, type HealthBackend, type HealthRecord } from '../providerHealth.ts'
-import type { RouterDeps } from '../aiRouter.ts'
-import type { FetchLike, ProviderId, ProviderTarget } from '../providerTypes.ts'
-import { createGeminiTarget } from '../providers/gemini.ts'
-import { createOpenAICompatTarget } from '../providers/openaiCompat.ts'
+import { BudgetGuard, type BudgetConfig, type SpendSummary, type UsageEvent, type UsageStore } from '../../_shared/ai/costControl.ts'
+import { HealthStore, type HealthBackend, type HealthRecord } from '../../_shared/ai/providerHealth.ts'
+import type { RouterDeps } from '../../_shared/ai/aiRouter.ts'
+import type { FetchLike, ProviderId, ProviderTarget } from '../../_shared/ai/providerTypes.ts'
+import { createGeminiTarget } from '../../_shared/ai/providers/gemini.ts'
+import { createOpenAICompatTarget } from '../../_shared/ai/providers/openaiCompat.ts'
 
 export const enc = new TextEncoder()
 
@@ -49,7 +49,13 @@ export interface Call {
 export function mockFetch(routes: Record<string, (FetchLike | Response)[]>) {
   const calls: Call[] = []
   const fn: FetchLike = async (url, init) => {
-    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} })
+    let body: Record<string, unknown> = {}
+    try {
+      if (typeof init?.body === 'string') body = JSON.parse(init.body)
+    } catch {
+      /* non-JSON body (e.g. a multipart audio upload) */
+    }
+    calls.push({ url, body })
     const key = Object.keys(routes).find((k) => url.includes(k))
     if (!key) throw new Error(`unexpected fetch ${url}`)
     const q = routes[key]

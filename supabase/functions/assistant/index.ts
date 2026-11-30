@@ -31,16 +31,16 @@
 // paid (never a free tier); otherwise the request is stopped (privacyPolicy.ts).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { buildTargets, failureMessage, routeChat, routeOneShot, routerConfigFromEnv, type RouterDeps } from './aiRouter.ts'
-import { budgetConfigFromEnv, BudgetGuard, supabaseUsageStore } from './costControl.ts'
+import { buildTargets, failureMessage, routeChat, routeOneShot, routerConfigFromEnv, type RouterDeps } from '../_shared/ai/aiRouter.ts'
+import { budgetConfigFromEnv, BudgetGuard, supabaseUsageStore } from '../_shared/ai/costControl.ts'
 import { buildHistory, type StoredMessage } from './conversation.ts'
 import { FLASHCARD_SCHEMA, flashcardPrompt, flashcardRows, parseFlashcards } from './flashcards.ts'
-import { HealthStore, supabaseHealthBackend } from './providerHealth.ts'
-import { PROVIDER_LABEL, type EnvReader, type FetchLike, type Mode, type ProviderTarget } from './providerTypes.ts'
-import { eligibleTargets, identifierTokens, leaks, privacyPolicyFromEnv, scrub } from './privacyPolicy.ts'
+import { HealthStore, supabaseHealthBackend } from '../_shared/ai/providerHealth.ts'
+import { PROVIDER_LABEL, type EnvReader, type FetchLike, type Mode, type ProviderTarget } from '../_shared/ai/providerTypes.ts'
+import { eligibleTargets, identifierTokens, leaks, privacyPolicyFromEnv, scrub } from '../_shared/ai/privacyPolicy.ts'
 import { SYSTEM_PROMPT } from './prompt.ts'
-import { geminiModels } from './providers/gemini.ts'
-import { TOOL_NAMES, TOOLS } from './toolDefinitions.ts'
+import { geminiModels } from '../_shared/ai/providers/gemini.ts'
+import { TOOL_NAMES, TOOLS } from '../_shared/ai/toolDefinitions.ts'
 import { caseFromContext, citedSources, isUuid, NOT_FOUND, Registry, runTool, validateCitations, type Source } from './tools.ts'
 import { transcribe } from './transcribe.ts'
 
@@ -472,6 +472,7 @@ Deno.serve(async (req) => {
       models: () => geminiModels({ env, fetch: fetchImpl, log }),
       fetch: fetchImpl,
       log,
+      groq: { apiKey: env('GROQ_API_KEY'), model: env('GROQ_TRANSCRIBE_MODEL'), baseUrl: env('GROQ_BASE_URL') },
     })
     return json(out, status)
   }

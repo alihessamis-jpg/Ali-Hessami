@@ -2,7 +2,7 @@
 // the last HISTORY_MESSAGES stored turns; a user turn is replayed as what the
 // model saw then (meta.sent, already de-identified); history starts with a user turn.
 
-import type { HistoryTurn } from './providerTypes.ts'
+import type { HistoryTurn } from '../_shared/ai/providerTypes.ts'
 
 export const HISTORY_MESSAGES = 12
 

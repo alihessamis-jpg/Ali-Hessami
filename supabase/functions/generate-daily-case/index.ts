@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Deno edge function; untyped JSON from Supabase / model APIs (deno-lint-ignore marks the same spots) */
 // generate-daily-case — Daily Case Challenge (Today → «کیس روز»).
+// AI calls go through the Nephron AI Multi-Engine (llm.ts → _shared/ai):
+// Gemini first, then Groq / OpenRouter / OpenAI on rate limits and outages.
 //
 // Builds one board-level pediatric nephrology case per day from the user's
 // OWN library (library_chunks of Pediatric Nephrology 8e, Fogo atlas, Rose,
@@ -840,7 +842,8 @@ async function handleChat(db: SupabaseClient, owner: string, body: Any) {
     return json({ answer })
   } catch (e) {
     const quota = e instanceof LlmError && e.status === 429
-    return json({ error: quota ? 'سهمیهٔ هوش مصنوعی (Gemini رایگان) فعلاً پر است؛ کمی بعد دوباره بپرس.' : e instanceof LlmError ? `AI (${e.status}): ${e.message.slice(0, 200)}` : String((e as Error).message) }, 502)
+    if (!(e instanceof LlmError)) console.error('[daily-case] chat failed', e)
+    return json({ error: quota ? 'سهمیهٔ همهٔ موتورهای هوش مصنوعی فعلاً پر است؛ کمی بعد دوباره بپرس.' : e instanceof LlmError ? e.message : 'خطای داخلی سرور؛ دوباره امتحان کنید.' }, 502)
   }
 }
 
@@ -848,7 +851,7 @@ async function handleChat(db: SupabaseClient, owner: string, body: Any) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors() })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
-  if (!PROVIDER) return json({ error: 'هیچ کلید هوش مصنوعی تنظیم نشده (GEMINI_API_KEY یا ANTHROPIC_API_KEY).' }, 500)
+  if (!PROVIDER) return json({ error: 'هیچ کلید هوش مصنوعی تنظیم نشده (GEMINI_API_KEY یا GROQ_API_KEY …).' }, 500)
 
   let body: Any
   try {

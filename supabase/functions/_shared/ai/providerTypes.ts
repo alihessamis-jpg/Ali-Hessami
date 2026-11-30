@@ -88,11 +88,20 @@ export interface JsonRequest {
   prompt: string
   schema: Record<string, unknown>
   maxOutputTokens: number
+  /** optional system instruction */
+  system?: string
+  /** per-call timeout; non-streaming calls only return once the whole answer is ready */
+  timeoutMs?: number
 }
 export interface TextRequest {
   prompt: string
   maxOutputTokens: number
+  system?: string
+  timeoutMs?: number
 }
+
+/** Non-streaming calls get at least this long (a long JSON answer arrives in one piece). */
+export const ONE_SHOT_MIN_TIMEOUT_MS = 120_000
 export interface OneShotResult {
   text: string
   usage: Partial<Usage>

@@ -19,19 +19,17 @@
 //     for textbook-import-suggested cards.
 // No images or files are generated or stored -- text only.
 //
-// Env vars (Supabase secrets), set via the dashboard -- set ONE of these:
-//   GEMINI_API_KEY    - free, no billing required: aistudio.google.com/apikey
-//   ANTHROPIC_API_KEY - from console.anthropic.com (needs billing set up)
-// If both are set, Gemini is tried first.
+// AI: Nephron AI Multi-Engine (supabase/functions/_shared/ai) — Gemini first,
+// then Groq / OpenRouter / OpenAI on rate limits and outages, configured by
+// the same secrets as the assistant (GEMINI_API_KEY, GROQ_API_KEY + GROQ_MODEL, …).
+// Chapter text only (no patient data), so it routes like Study mode.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
+import { LlmError, routedText } from '../_shared/ai/simpleCalls.ts'
+import { anyEngineConfigured, routerDeps } from '../_shared/ai/denoDeps.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
-const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY')
-const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.8-flash'
-const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')
-const ANTHROPIC_MODEL = Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-4-5-20250929'
 
 const AI_QUESTION_SOURCE = 'پیشنهاد هوش مصنوعی'
 const AI_CARD_SOURCE = 'ai_suggested'
@@ -83,12 +81,9 @@ function extractJson(text: string): GeneratedPayload {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders() })
 
-  if (!GEMINI_API_KEY && !ANTHROPIC_API_KEY) {
+  if (!anyEngineConfigured()) {
     return jsonResponse(
-      {
-        error:
-          'No AI provider configured. Add a GEMINI_API_KEY (free, aistudio.google.com/apikey) or ANTHROPIC_API_KEY secret under Supabase project settings -> Edge Functions -> Secrets.',
-      },
+      { error: 'No AI provider configured. Add GEMINI_API_KEY (or GROQ_API_KEY + GROQ_MODEL) under Supabase -> Edge Functions -> Secrets.' },
       500
     )
   }
@@ -177,54 +172,28 @@ Respond with ONLY a single JSON object, no prose before or after, no markdown fe
   "high_yield": [{"front": "", "back": "..."}]
 }`
 
-  let text: string
-  if (GEMINI_API_KEY) {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      }
-    )
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text()
-      console.error('Gemini API error', geminiRes.status, errText)
-      return jsonResponse({ error: `Gemini API error: ${errText}` }, 502)
-    }
-    const geminiJson = await geminiRes.json()
-    text = (geminiJson.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('')
-  } else {
-    const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': ANTHROPIC_API_KEY!,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: ANTHROPIC_MODEL,
-        max_tokens: 4096,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    })
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text()
-      console.error('Anthropic API error', anthropicRes.status, errText)
-      return jsonResponse({ error: `Anthropic API error: ${errText}` }, 502)
-    }
-    const anthropicJson = await anthropicRes.json()
-    text = (anthropicJson.content ?? []).map((b: { text?: string }) => b.text ?? '').join('')
-  }
-
   let payload: GeneratedPayload
   try {
-    payload = extractJson(text)
+    const r = await routedText<GeneratedPayload>(
+      await routerDeps('suggest-chapter'),
+      '',
+      prompt,
+      { maxTokens: 8000, deadline: Date.now() + 140_000, mode: 'study', action: 'suggest', ownerId: user.id },
+      (text) => {
+        try {
+          return extractJson(text)
+        } catch {
+          return null // not JSON → the router tries the next engine
+        }
+      },
+    )
+    payload = r.value
+    console.log('[suggest-chapter] answered by', r.modelLabel)
   } catch (err) {
-    return jsonResponse({ error: `Could not parse model output as JSON: ${err instanceof Error ? err.message : err}` }, 502)
+    if (err instanceof SyntaxError) return jsonResponse({ error: 'Could not parse model output as JSON' }, 502)
+    if (err instanceof LlmError) return jsonResponse({ error: err.message }, err.status === 429 ? 429 : 502)
+    console.error('[suggest-chapter] failed', err)
+    return jsonResponse({ error: 'خطای داخلی سرور؛ دوباره امتحان کنید.' }, 500)
   }
 
   const questionRows = (payload.questions ?? []).map((q) => {

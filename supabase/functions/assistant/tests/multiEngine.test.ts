@@ -1,13 +1,13 @@
 // Nephron AI Multi-Engine — router, fallback, cost and privacy tests.
 // All provider traffic is mocked; no API keys or credits are used.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { FALLBACK_NOTICE_LIMIT, routeChat, routeOneShot, type ChatRequest } from '../aiRouter.ts'
+import { FALLBACK_NOTICE_LIMIT, routeChat, routeOneShot, type ChatRequest } from '../../_shared/ai/aiRouter.ts'
 import { buildHistory } from '../conversation.ts'
 import { FLASHCARD_SCHEMA, flashcardRows, parseFlashcards } from '../flashcards.ts'
-import { _resetHealthMemory, targetKey } from '../providerHealth.ts'
-import { _resetGeminiCache } from '../providers/gemini.ts'
-import type { HistoryTurn, Mode } from '../providerTypes.ts'
-import { TOOL_NAMES, TOOLS } from '../toolDefinitions.ts'
+import { _resetHealthMemory, targetKey } from '../../_shared/ai/providerHealth.ts'
+import { _resetGeminiCache } from '../../_shared/ai/providers/gemini.ts'
+import type { HistoryTurn, Mode } from '../../_shared/ai/providerTypes.ts'
+import { TOOL_NAMES, TOOLS } from '../../_shared/ai/toolDefinitions.ts'
 import { citedSources, Registry, runTool, validateCitations, type RpcDb, type Source } from '../tools.ts'
 import { transcribe } from '../transcribe.ts'
 import {

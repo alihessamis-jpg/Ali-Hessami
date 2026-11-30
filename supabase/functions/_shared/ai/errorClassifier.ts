@@ -19,6 +19,7 @@ export type ErrorKind =
   | 'config' //       model id not found etc.
   | 'bad_request' //  400 malformed request — a programming error on our side
   | 'invalid_output' // 200 but unusable (JSON that fails validation) — try the next provider
+  | 'too_large' //    prompt too big for this model / free-tier token limit (413, context length) — next provider, no cooldown
   | 'unknown'
 
 export class ProviderError extends Error {
@@ -35,7 +36,7 @@ export class ProviderError extends Error {
 }
 
 /** Errors that move the request to the next provider. */
-export const FALLBACK_KINDS = new Set<ErrorKind>(['rate_limit', 'quota', 'server', 'unavailable', 'network', 'timeout', 'capability', 'invalid_output'])
+export const FALLBACK_KINDS = new Set<ErrorKind>(['rate_limit', 'quota', 'server', 'unavailable', 'network', 'timeout', 'capability', 'invalid_output', 'too_large'])
 /** Errors worth one more try on the same provider (with backoff) before moving on. */
 export const RETRY_SAME_KINDS = new Set<ErrorKind>(['server', 'unavailable', 'network', 'timeout', 'invalid_tool_call'])
 
@@ -97,6 +98,9 @@ export function classifyHttp(provider: ProviderId, status: number, body: string,
     return err(daily ? 'quota' : 'rate_limit', retryAfter)
   }
   if (status === 408) return err('timeout', retryAfter)
+  // a request too big for this model / tier: another provider may take it; small requests still work here
+  if (status === 413 || /context_length_exceeded|maximum context length|context window|request too large|reduce the length|too many tokens/.test(b))
+    return err('too_large')
   if (status === 503 || status === 529 || b.includes('overloaded') || b.includes('unavailable')) {
     if (status >= 500) return err('unavailable', retryAfter)
   }

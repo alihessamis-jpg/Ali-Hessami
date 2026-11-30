@@ -6,7 +6,7 @@
 
 import { classifyHttp } from '../errorClassifier.ts'
 import { toAnthropicTools } from '../toolDefinitions.ts'
-import type { ChatSession, FetchLike, JsonRequest, OneShotResult, ProviderTarget, RoundResult, SessionInit, TextRequest, ToolCall, ToolResult } from '../providerTypes.ts'
+import { ONE_SHOT_MIN_TIMEOUT_MS, type ChatSession, type FetchLike, type JsonRequest, type OneShotResult, type ProviderTarget, type RoundResult, type SessionInit, type TextRequest, type ToolCall, type ToolResult } from '../providerTypes.ts'
 import { post, postForJson, readSse, stripJsonFence, type HttpOpts } from './http.ts'
 import { modelList, type ProviderFactory } from './common.ts'
 
@@ -18,10 +18,12 @@ export function createAnthropicTarget(cfg: { apiKey: string; model: string; time
   const headers = { 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' }
   const http = (signal: AbortSignal): HttpOpts => ({ provider: 'anthropic', fetch: cfg.fetch, timeoutMs: cfg.timeoutMs, signal })
 
-  async function oneShot(prompt: string, maxTokens: number, signal: AbortSignal): Promise<OneShotResult> {
-    const j = await postForJson<{ content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number } }>(http(signal), BASE, headers, {
+  async function oneShot(prompt: string, maxTokens: number, req: { system?: string; timeoutMs?: number }, signal: AbortSignal): Promise<OneShotResult> {
+    const o = { ...http(signal), timeoutMs: req.timeoutMs ?? Math.max(cfg.timeoutMs, ONE_SHOT_MIN_TIMEOUT_MS) }
+    const j = await postForJson<{ content?: Block[]; usage?: { input_tokens?: number; output_tokens?: number } }>(o, BASE, headers, {
       model: cfg.model,
       max_tokens: maxTokens,
+      ...(req.system ? { system: req.system } : {}),
       messages: [{ role: 'user', content: prompt }],
     })
     const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => String(b.text ?? '')).join('')
@@ -124,11 +126,11 @@ export function createAnthropicTarget(cfg: { apiKey: string; model: string; time
       }
     },
     async generateJson(req: JsonRequest, signal: AbortSignal) {
-      const r = await oneShot(`${req.prompt}\n\nReturn ONLY a JSON object matching this JSON schema, with no other text:\n${JSON.stringify(req.schema)}`, req.maxOutputTokens, signal)
+      const r = await oneShot(`${req.prompt}\n\nReturn ONLY a JSON object matching this JSON schema, with no other text:\n${JSON.stringify(req.schema)}`, req.maxOutputTokens, req, signal)
       return { ...r, text: stripJsonFence(r.text) }
     },
     generateText(req: TextRequest, signal: AbortSignal) {
-      return oneShot(req.prompt, req.maxOutputTokens, signal)
+      return oneShot(req.prompt, req.maxOutputTokens, req, signal)
     },
   }
 }

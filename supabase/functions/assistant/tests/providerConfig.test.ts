@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { buildTargets, routerConfigFromEnv } from '../aiRouter.ts'
-import { _resetGeminiCache } from '../providers/gemini.ts'
-import { _resetOpenRouterCache } from '../providers/openrouter.ts'
+import { buildTargets, routerConfigFromEnv } from '../../_shared/ai/aiRouter.ts'
+import { _resetGeminiCache } from '../../_shared/ai/providers/gemini.ts'
+import { _resetOpenRouterCache } from '../../_shared/ai/providers/openrouter.ts'
 import { jsonRes, mockFetch } from './helpers.ts'
 
 beforeEach(() => {
