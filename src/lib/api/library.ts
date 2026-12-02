@@ -730,6 +730,10 @@ export async function importChapterNote(raw: string, images: ChapterNoteImageInp
         direction: parsed.meta.direction,
         note_format: parsed.meta.format ?? 'nephron-chapter-note/1',
         imported_at: new Date().toISOString(),
+        // Only when the file carries a ```clinical-summary block: a note
+        // without one must leave a summary already stored for the chapter
+        // alone rather than clearing it.
+        ...(parsed.clinicalSummary ? { clinical_summary: parsed.clinicalSummary } : {}),
       })
       .eq('id', chapterId)
       .select()
