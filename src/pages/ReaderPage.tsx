@@ -10,6 +10,7 @@ import {
   approveLibraryCards,
   deleteLibraryChapterFigure,
   ensureLibraryBookSeeded,
+  getLibraryBook,
   getLibraryChapter,
   importChapterNote,
   listLibraryCardsForChapter,
@@ -180,6 +181,22 @@ export function ReaderPage() {
   const { open: openAssistant } = useAssistant()
   const navigate = useNavigate()
   const [chapter, setChapter] = useState<LibraryChapter | null>(null)
+  const [bookTitle, setBookTitle] = useState<string | null>(null)
+  const chapterBookId = chapter?.bookId ?? null
+  useEffect(() => {
+    if (!chapterBookId) return
+    let cancelled = false
+    getLibraryBook(chapterBookId)
+      .then((book) => {
+        if (!cancelled) setBookTitle(book ? [book.title, book.edition].filter(Boolean).join(' · ') : null)
+      })
+      .catch(() => {
+        if (!cancelled) setBookTitle(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [chapterBookId])
   const [cards, setCards] = useState<LibraryCard[]>([])
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([])
   const [figureUrls, setFigureUrls] = useState<Record<string, string>>({})
@@ -855,6 +872,11 @@ export function ReaderPage() {
       )}
       <div className="rd">
         <header className="rhead np-fade">
+          {bookTitle && (
+            <div className="rd-book-title" dir="auto" title={bookTitle}>
+              📘 {bookTitle}
+            </div>
+          )}
           <div className="crumb" style={{ justifyContent: 'space-between', width: '100%' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Link to="/academy">Library</Link>

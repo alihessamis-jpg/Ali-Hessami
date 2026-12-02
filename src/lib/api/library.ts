@@ -292,6 +292,12 @@ export async function addLibraryBook(draft: LibraryBookDraft): Promise<LibraryBo
   return bookToDomain(data as BookRow)
 }
 
+export async function getLibraryBook(id: string): Promise<LibraryBook | null> {
+  const { data, error } = await supabase.from('library_books').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? bookToDomain(data as BookRow) : null
+}
+
 export async function getLibraryChapter(id: string): Promise<LibraryChapter | null> {
   const { data, error } = await supabase.from('library_chapters').select('*').eq('id', id).maybeSingle()
   if (error) throw error
