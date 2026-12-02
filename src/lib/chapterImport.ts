@@ -5,6 +5,7 @@
 // module only extracts what the importer itself needs to decide.
 import { splitNoteBlocks, type NoteBlock } from './chapterNoteBlocks'
 import { parseMcqBlock } from './mcqBlock'
+import type { ClinicalSummary } from './clinicalSummary'
 
 export interface ChapterNoteFrontMatter {
   format: string | null
@@ -62,6 +63,36 @@ export interface ParsedChapterNote {
   suggestedCards: ImportedSuggestedCard[]
   suggestedMcqCards: ImportedMcqCard[]
   figures: ImportedFigure[]
+  /**
+   * v1.5: the chapter's "جمع‌بندی بالینی" box, carried in the .md as a fenced
+   * ```clinical-summary block of JSON so one import brings the note, its
+   * figures and its summary -- before this the column could only be written
+   * by hand in SQL. Undefined when the file has no such block, which leaves
+   * any summary already stored for the chapter untouched.
+   */
+  clinicalSummary?: ClinicalSummary
+}
+
+const CLINICAL_SUMMARY_RE = /^```clinical-summary[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/m
+
+// Pulls the ```clinical-summary block out of a note body: the JSON goes to
+// the chapter's clinical_summary column, so leaving it in the prose would
+// print the raw JSON in the Reader. A block that isn't valid JSON (or isn't
+// an object) is dropped rather than failing the whole import -- the note and
+// its figures are still worth importing -- and the body keeps it so the
+// problem stays visible in the text.
+export function extractClinicalSummary(body: string): { body: string; clinicalSummary?: ClinicalSummary } {
+  const match = body.match(CLINICAL_SUMMARY_RE)
+  if (!match) return { body }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(match[1])
+  } catch {
+    return { body }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { body }
+  const stripped = body.replace(match[0], '').replace(/\n{3,}/g, '\n\n').trim()
+  return { body: `${stripped}\n`, clinicalSummary: parsed as ClinicalSummary }
 }
 
 const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/
@@ -241,7 +272,8 @@ function parseExamBullets(markdown: string): ExamBullet[] {
 }
 
 export function parseChapterNoteForImport(raw: string): ParsedChapterNote {
-  const { meta, body } = parseChapterNoteFile(raw)
+  const { meta, body: rawBody } = parseChapterNoteFile(raw)
+  const { body, clinicalSummary } = extractClinicalSummary(rawBody)
   const blocks = splitNoteBlocks(body)
   const suggestedCards: ImportedSuggestedCard[] = []
   const suggestedMcqCards: ImportedMcqCard[] = []
@@ -287,5 +319,5 @@ export function parseChapterNoteForImport(raw: string): ParsedChapterNote {
     }
   }
 
-  return { meta, body, suggestedCards, suggestedMcqCards, figures }
+  return { meta, body, suggestedCards, suggestedMcqCards, figures, clinicalSummary }
 }
