@@ -10587,6 +10587,20 @@ html.force-reduced-motion .pc-ecg-line {
 }
 .dc-text { line-height: 2; font-size: 16px; color: #0e1f3d; overflow-wrap: anywhere; }
 .dc-text p { margin: 4px 0; }
+.dc-text b, .dc-text strong { color: #0b1a33; font-weight: 800; }
+/* The case page is always light, but .dc-text reuses the assistant's .as-ans
+   styles, whose --as-* colors flip to dark-mode values (near-white text) when
+   the phone is in dark mode. Pin the light values here so labels, quotes,
+   code and tables stay readable. */
+.dc-text {
+  --as-ink: #0e1f3d;
+  --as-mute: #52627a;
+  --as-line: #dce7f7;
+  --as-renal: #7a1f2b;
+  --as-renal-soft: #f6eeee;
+  --as-teal: #0f8b8d;
+  --as-teal-bg: #e6f5f5;
+}
 
 /* labs */
 .dc-labs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; align-items: start; }
