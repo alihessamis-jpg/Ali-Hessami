@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caseScore, caseStreak, stagePoints, statsByCategory, tehranToday } from './dailyCase'
+import { caseScore, caseStreak, readableCaseError, splitArchiveCases, stagePoints, statsByCategory, tehranToday } from './dailyCase'
 import type { CaseAttempt, DailyCase, StageResponse } from '../types/dailyCase'
 
 const resp = (score: number, hints = 0, skipped = false): StageResponse => ({
@@ -64,5 +64,24 @@ describe('statsByCategory', () => {
       ['glomerular', 50],
       ['tubular', 90],
     ])
+  })
+})
+
+describe('generation failures in the UI', () => {
+  const row = (caseDate: string, status: DailyCase['status']) => ({ caseDate, status })
+
+  it('archive never lists a failed case; only the last 2 days of failures are reported', () => {
+    const all = [row('2026-12-03', 'failed'), row('2026-12-03', 'ready'), row('2026-12-01', 'failed'), row('2026-11-30', 'failed'), row('2026-11-29', 'ready')]
+    const { cases, recentFailures } = splitArchiveCases(all, '2026-12-03')
+    expect(cases.map((c) => c.status)).toEqual(['ready', 'ready'])
+    expect(recentFailures.map((c) => c.caseDate)).toEqual(['2026-12-03', '2026-12-01'])
+  })
+
+  it('turns the three production errors into readable sentences', () => {
+    expect(readableCaseError('generate failed validation twice: stages must have exactly 4 items in this order: presentation, exam, labs, imaging')).toContain('ناقص')
+    expect(readableCaseError('generate2 failed validation twice: unknown source ids cited: S13')).toContain('ناقص')
+    expect(readableCaseError('AI (504): همهٔ موتورهای هوش مصنوعی مجاز موقتاً در دسترس نیستند')).toContain('موقتاً در دسترس نبودند')
+    expect(readableCaseError('AI (429): quota')).toContain('سهمیه')
+    expect(readableCaseError(null)).toBe('ساخت کیس ناموفق بود.')
   })
 })

@@ -54,8 +54,12 @@ alter table public.daily_cases add column if not exists work jsonb;        -- re
 alter table public.daily_cases add column if not exists phase text;        -- generate | check | repair
 alter table public.daily_cases add column if not exists phase_at timestamptz;
 
-create unique index if not exists daily_cases_one_daily_per_day
-    on public.daily_cases (owner_id, case_date) where kind = 'daily';
+-- one live daily case per day; failed rows are kept as a log beside it
+-- (see daily_case_resilience_migration.sql)
+alter table public.daily_cases add column if not exists next_attempt_at timestamptz;
+drop index if exists public.daily_cases_one_daily_per_day;
+create unique index if not exists daily_cases_one_live_daily_per_day
+    on public.daily_cases (owner_id, case_date) where kind = 'daily' and status <> 'failed';
 create index if not exists daily_cases_owner_date_idx on public.daily_cases (owner_id, case_date desc);
 
 alter table public.daily_cases enable row level security;

@@ -26,33 +26,25 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { callJson, callText, LlmError, PROVIDER } from './llm.ts'
+import { FEEDBACK_SCHEMA, STAGE_KEYS, type CaseJson } from './caseSchema.ts'
 import {
-  CASE_PART1_SCHEMA,
-  CASE_PART2_SCHEMA,
-  CASE_SCHEMA,
-  FEEDBACK_SCHEMA,
-  NOT_FOUND_FA,
-  PART1_KEYS,
-  PART2_KEYS,
-  SELF_CHECK_SCHEMA,
-  STAGE_KEYS,
-  type CaseJson,
-  type CasePart1,
-  type CasePart2,
-  type SelfCheck,
-  mergeParts,
-  validateCase,
-  validatePart1,
-  citedIds,
-} from './caseSchema.ts'
+  backoffMs,
+  errorText,
+  leanify,
+  MAX_ATTEMPTS,
+  runPhase,
+  type CaseStore,
+  type PipelineDeps,
+  type SourceEntry,
+  type Topic,
+  type Work,
+} from './pipeline.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 // Per-invocation model budget: the edge wall-clock limit is 150 s on the free
 // plan (400 s on paid; raise DAILY_CASE_PHASE_MS there).
 const PHASE_BUDGET_MS = Number(Deno.env.get('DAILY_CASE_PHASE_MS') ?? 138_000)
-// A 'generating' row whose phase has not moved for this long was killed.
-const STALE_MS = 6 * 60_000
 // The wall-clock limit applies to the WORKER, not to one request: a chained
 // phase is usually served by the same warm worker and inherits whatever is
 // left of its life. Budget against time since boot, never against this
@@ -60,25 +52,7 @@ const STALE_MS = 6 * 60_000
 // stuck on 'generating' with no error (the worker dies before any catch runs).
 const WALL_CLOCK_MS = Number(Deno.env.get('DAILY_CASE_WALL_MS') ?? 150_000)
 const WALL_SAFETY_MS = 12_000 // room to persist the row and chain the next phase
-const MIN_PHASE_MS = 30_000 // below this a model call cannot finish — hand off
-// A chained request can be routed back to this same dying worker, so a handoff
-// may need repeating until it is reaped. HANDOFF_WAIT_MS * MAX_HANDOFFS must
-// outlast the window in which a worker is too old to take a phase
-// (WALL_CLOCK_MS - MIN_PHASE_MS - WALL_SAFETY_MS ≈ 42 s by default).
-const HANDOFF_WAIT_MS = 4_000
-const MAX_HANDOFFS = 12
 const BOOT_AT = Date.now() // module eval happens once per worker boot
-// On a topic with many long passages one generation call can outlive a whole
-// worker. Rather than losing the day's case, retry on a fresh worker with a
-// smaller prompt: fewer passages, shorter excerpts, fewer figures listed.
-const MAX_GEN_TIMEOUTS = 2
-// The watchdog fires at remainingWallMs(), so a phase must give up strictly
-// earlier than that — otherwise the two race and the watchdog fails the case
-// in the moment the phase is persisting its retry. This is that head start.
-const GUARD_MARGIN_MS = 10_000
-const LEAN_SOURCES = 12
-const LEAN_CHARS = 1100
-const LEAN_FIGURES = 20
 
 /** Milliseconds this worker can still safely spend before it is reaped. */
 function remainingWallMs() {
@@ -107,20 +81,6 @@ export function tehranDate(d = new Date()): string {
 }
 
 // ------------------------------------------------------------------ sources
-interface SourceEntry {
-  id: string
-  kind: 'lib' | 'guideline' | 'drug' | 'figure'
-  label: string
-  book: string
-  heading: string
-  chapterId: string | null
-  anchor: string | null
-  pages: string
-  text: string
-  storagePath?: string
-  caption?: string
-}
-
 const stripHeading = (h: string | null | undefined) =>
   String(h ?? '').replace(/\{#[^}]*\}/g, '').replace(/^#+\s*/, '').trim()
 
@@ -130,16 +90,6 @@ function pagesOf(from: number | null, to: number | null, text: string): string {
   const hi = marks.length ? Math.max(...marks) : to
   if (lo == null && hi == null) return ''
   return lo != null && hi != null && hi !== lo ? `pp. ${lo}–${hi}` : `p. ${lo ?? hi}`
-}
-
-interface Topic {
-  id: string
-  slug: string
-  name: string
-  category: string
-  search_terms: string[]
-  drugs: string[]
-  last_used_at: string | null
 }
 
 async function retrieve(db: SupabaseClient, owner: string, topic: Topic) {
@@ -271,82 +221,6 @@ async function retrieve(db: SupabaseClient, owner: string, topic: Topic) {
   return { sources, figures, missingDrugs }
 }
 
-// ------------------------------------------------------------------ prompts
-const DIFFICULTY_TEXT: Record<string, string> = {
-  moderate: 'MODERATE: a classic presentation with one or two subtle features; a well-prepared fellow should get it.',
-  hard: 'HARD: an atypical presentation or an important mimic in the differential; requires integrating labs, imaging and pathology.',
-  'board-killer':
-    'BOARD-KILLER: a rare variant, a superimposed second problem, or a misleading early finding; the key clue is easy to overlook. Still 100% supported by the sources.',
-}
-
-const GEN_SYSTEM = `You write board-exam (pediatric nephrology subspecialty board) clinical cases for a pediatric nephrology fellow in Iran.
-
-GROUNDING — the most important rule
-- Every medical fact, criterion, threshold, interpretation and drug dose in model answers, pearls, learning points and summary must come from the numbered SOURCES given to you, and must carry their ids in square brackets, e.g. [S3] or [S2, S7]. A citation may only follow a statement that the cited passage itself supports.
-- If something a fellow should know is not in the SOURCES, write «${NOT_FOUND_FA}» for that point instead of filling it in from memory, and list it in not_found.
-- DOSES: only from the Harriet Lane sources (or a textbook/guideline source that states the dose). Compute the dose for THIS patient's weight (and BSA if dosed per m²: Mosteller √(height×weight/3600)) and eGFR (bedside Schwartz 0.413 × height(cm) / SCr(mg/dL)), show the arithmetic, respect the max dose and the Chapter 31 renal adjustment when it applies. Put each dose also in doses[]. A drug listed under MISSING DRUGS has no monograph: say «دوز ${NOT_FOUND_FA}» for it unless a textbook source states it.
-- IMAGES: never describe an image as if it were shown. Imaging is written as a radiology report in text. For pathology you may attach figures ONLY by their F# ids from FIGURES (figure_ids), and only when the figure shows THIS disease or the exact finding described (a figure of a different disease is worse than none; leave figure_ids empty if nothing matches).
-
-CASE DESIGN
-- A realistic, internally consistent child (or neonate/adolescent) case. Labs must fit the final diagnosis and each other (anion gap, osmolality, FENa/TTKG etc. must compute correctly from the given numbers). Use SI or conventional units as Iranian hospitals do (Cr mg/dL, BUN mg/dL, Na/K mEq/L).
-- Exactly 7 stages in this order: presentation, exam, labs, imaging, workup, diagnosis, management.
-  presentation: age, sex, chief complaint, HPI, past/family/drug history.
-  exam: vital signs with the BP and its percentile for age/sex/height, growth (weight/height with percentile), full focused exam.
-  labs: content = 1–2 sentences; labs[] = the full initial table: U/A with microscopy, CBC, BUN/Cr, electrolytes, VBG/ABG, and urine indices (FENa, TTKG, UACR/UPCR, urine Ca/Cr, urine anion gap …) when relevant. ref_range must be age-appropriate; flag H/L/N, C = critical.
-  imaging: text reports (US / VCUG / DMSA / MAG3 / CT / MRI as relevant), with measurements.
-  workup: serology, complement, genetics, and kidney biopsy with LM / IF / EM findings when relevant (attach matching F# figures).
-  diagnosis: content = a short synthesis of the decisive data WITHOUT naming the diagnosis; the question asks for the diagnosis (and its subtype/mechanism).
-  management: content = the current weight, height, SCr and eGFR the plan must be based on; the question asks for acute and long-term management with exact doses and follow-up.
-- Each stage's question is answered BEFORE the next stage opens, so a stage's content must never give away the answer to its own question, and earlier stages must never reveal later findings or the diagnosis. Before the diagnosis stage, questions ask for a ranked differential, the next test or an interpretation — never "what is the diagnosis", and no mcq option before the diagnosis stage may name the final diagnosis or its specific subtype. Good questions: ranked differential diagnosis, the single most useful next test, interpretation of a finding (e.g. compute the anion gap and say what it means), mechanism.
-- Use mcq (4–5 options, one best answer, plausible distractors) for 2–3 of the 7 stages; the rest free text. model_answer explains WHY (for mcq: why the right one is right and the main distractor is wrong), with citations. rubric = 2–6 short key points a full answer must contain (used for grading). hints = 1–2 graded hints that narrow the thinking without giving the answer.
-- pearl = one high-yield board pearl tied to the stage, with citation.
-- title: a short Persian title that does NOT reveal the diagnosis (e.g. «شیرخوار ۴ ماهه با polyuria و عدم وزن‌گیری»).
-- summary: 4–6 sentences; learning_points: 4–7 bullets, each cited; mnemonic: a short memorable mnemonic only if it fits naturally (else empty strings).
-
-LANGUAGE: Persian (Farsi) prose; keep medical terms, drug names, lab names, units and numbers in English/Latin script. Markdown allowed in content/model_answer (bold, bullet lists, short tables). No LaTeX.`
-
-function genPrompt(args: {
-  topic: Topic
-  difficulty: string
-  patientSeed: string
-  avoid: string[]
-  sources: SourceEntry[]
-  figures: SourceEntry[]
-  missingDrugs: string[]
-}): string {
-  const src = args.sources.map((s) => `[${s.id}] ${s.label}${s.heading ? ` — ${s.heading}` : ''}\n${s.text}`).join('\n\n-----\n\n')
-  const figs = args.figures.length ? args.figures.map((f) => `[${f.id}] ${f.label}`).join('\n') : '(none)'
-  return `TOPIC: ${args.topic.name} (category: ${args.topic.category})
-DIFFICULTY: ${DIFFICULTY_TEXT[args.difficulty] ?? args.difficulty}
-PATIENT SEED (vary age/sex/setting accordingly): ${args.patientSeed}
-${args.avoid.length ? `DO NOT REPEAT these earlier cases of this topic (choose a different presentation, age, variant or twist):\n- ${args.avoid.join('\n- ')}\n` : ''}
-MISSING DRUGS (no Harriet Lane monograph in the user's library): ${args.missingDrugs.length ? args.missingDrugs.join(', ') : 'none'}
-
-FIGURES (attach by id only when they match):
-${figs}
-
-SOURCES:
-${src}`
-}
-
-const CHECK_SYSTEM = `You are a meticulous pediatric nephrology board examiner reviewing a generated teaching case for internal consistency and source fidelity before it is published. Be strict but only flag real problems.`
-
-function checkPrompt(c: CaseJson, sources: SourceEntry[], figures: SourceEntry[]): string {
-  const src = sources.map((s) => `[${s.id}] ${s.label}\n${s.text}`).join('\n\n-----\n\n')
-  const attached = new Set(c.stages.flatMap((s) => s.figure_ids))
-  const figs = figures.filter((f) => attached.has(f.id)).map((f) => `[${f.id}] ${f.label}`)
-  return `Check this case. Report issues as major (would mislead a learner: wrong lab arithmetic, labs that contradict the diagnosis, a dose or calculation not matching the cited Harriet Lane passage or exceeding its max, eGFR computed wrong, a citation whose passage does not support the statement, a stage that gives away its own answer or a later stage, a question or mcq option before the diagnosis stage that names the final diagnosis, an mcq whose keyed answer is wrong, an attached figure (figure_ids) that does not show this patient's disease/finding — fix: remove it) or minor (wording, small omissions). For each: location (e.g. "stages[2].labs", "doses[1]"), the problem, and the exact fix. consistent = true only if there are no major issues.
-
-CASE JSON:
-${JSON.stringify(c)}
-
-ATTACHED FIGURES (library figures, shown to the learner beside the stage):
-${figs.length ? figs.join('\n') : '(none)'}
-
-SOURCES:
-${src}`
-}
-
 // ------------------------------------------------------------------ topic + difficulty
 const LEVELS = ['moderate', 'hard', 'board-killer'] as const
 const SEEDS = [
@@ -433,28 +307,26 @@ async function pickDifficulty(db: SupabaseClient, owner: string): Promise<(typeo
 // flash speeds runs past 150 s), so generation itself is two phases: the
 // first four stages, then the last three plus the closing fields.
 //
-//   retrieve → generate → generate2 → check → [repair] → ready
-type Phase = 'generate' | 'generate2' | 'check' | 'repair'
+//   retrieve → generate → [fill] → generate2 → [fill] → check → [repair] → ready
+//
+// The phases themselves (repairs, retries, backoff) live in pipeline.ts; this
+// file supplies the Supabase-backed store and the self-chaining.
+//
+// Provider errors do not fail the case: the row stays 'generating' with
+// next_attempt_at set, and the every-minute cron daily_case_resume_stalled()
+// (daily_case_resilience_migration.sql) starts the phase again when it is
+// due. That cron also fails rows that outlive their cap (3 h for the daily
+// case, 40 min for an extra one).
 
-interface Work {
-  topic: Topic
-  difficulty: string
-  seed: string
-  avoid: string[]
-  sources: SourceEntry[]
-  figures: SourceEntry[]
-  missingDrugs: string[]
-  attempt: number
-  errs: string[]
-  /** consecutive times this phase was handed to a new invocation for time */
-  handoffs?: number
-  /** generation calls that ran out of time (each one shrinks the prompt) */
-  timeouts?: number
-  /** first half of the case, written by the 'generate' phase */
-  half?: CasePart1
-  draft?: CaseJson
-  model?: string
-  check?: SelfCheck & { repaired?: boolean; skipped?: string }
+/** A 'generating' row whose phase has not moved for this long was killed. */
+const STALE_MS = 6 * 60_000
+
+function rowIsStale(r: { status: string; phase_at: string | null; created_at: string; next_attempt_at?: string | null }, now = Date.now()) {
+  if (r.status !== 'generating') return false
+  // waiting out a backoff is not stale
+  if (r.next_attempt_at && Date.parse(r.next_attempt_at) > now - STALE_MS) return false
+  const last = Math.max(Date.parse(r.phase_at ?? r.created_at), r.next_attempt_at ? Date.parse(r.next_attempt_at) : 0)
+  return now - last > STALE_MS
 }
 
 /** Retrieval (no model call) — then hands over to the 'generate' phase. */
@@ -480,19 +352,54 @@ async function prepareCase(db: SupabaseClient, owner: string, caseId: string, to
     attempt: 0,
     errs: [],
   }
-  await setPhase(db, caseId, 'generate', work)
-  await chain(caseId, owner)
+  await supabaseStore(db).setPhase(caseId, 'generate', work)
+  await chainSafely(caseId, owner)
 }
 
-async function setPhase(db: SupabaseClient, caseId: string, phase: Phase, work: Work) {
-  // 'generating' only: a row that has already failed or gone ready must never
-  // be pulled back into the pipeline by a late-arriving phase update.
-  const { error } = await db
-    .from('daily_cases')
-    .update({ phase, phase_at: new Date().toISOString(), work })
-    .eq('id', caseId)
-    .eq('status', 'generating')
-  if (error) throw error
+function supabaseStore(db: SupabaseClient): CaseStore {
+  return {
+    async load(caseId, owner) {
+      const { data, error } = await db.from('daily_cases').select('status, phase, work, next_attempt_at').eq('id', caseId).eq('owner_id', owner).maybeSingle()
+      if (error) throw error
+      return data ? { status: data.status, phase: data.phase, work: data.work, nextAttemptAt: data.next_attempt_at } : null
+    },
+    async setPhase(caseId, phase, work, opts) {
+      // 'generating' only: a row that has already failed or gone ready must
+      // never be pulled back into the pipeline by a late-arriving update.
+      const patch: Record<string, unknown> = {
+        phase,
+        phase_at: new Date().toISOString(),
+        work,
+        next_attempt_at: opts?.nextAttemptAt ? new Date(opts.nextAttemptAt).toISOString() : null,
+      }
+      if (opts?.note !== undefined) patch.error = opts.note
+      const { error } = await db.from('daily_cases').update(patch).eq('id', caseId).eq('status', 'generating')
+      if (error) throw error
+    },
+    async finalize(owner, caseId, w, c, sources) {
+      const selfCheck = w.check || w.citationRepairs?.length ? { ...(w.check ?? {}), ...(w.citationRepairs?.length ? { citationRepairs: w.citationRepairs } : {}) } : null
+      const { error } = await db
+        .from('daily_cases')
+        .update({ status: 'ready', error: null, title: c.title, case_json: c, sources, self_check: selfCheck, model: w.model ?? null, work: null, phase: null, next_attempt_at: null })
+        .eq('id', caseId)
+        .eq('owner_id', owner)
+      if (error) throw error
+      await db.from('case_topics').update({ last_used_at: new Date().toISOString() }).eq('id', w.topic.id)
+    },
+  }
+}
+
+function pipelineDeps(db: SupabaseClient): PipelineDeps {
+  return {
+    store: supabaseStore(db),
+    callJson: (system, prompt, schema, opts) => callJson(system, prompt, schema, opts),
+    chain: chainSafely,
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    remainingWallMs,
+    phaseBudgetMs: PHASE_BUDGET_MS,
+    log: (...a) => console.log('[daily-case]', ...a),
+  }
 }
 
 /** Starts the next phase in a fresh invocation (returns once it is accepted). */
@@ -507,188 +414,49 @@ async function chain(caseId: string, owner: string) {
   if (!res.ok) throw new Error(`could not start next phase (${res.status}): ${(await res.text()).slice(0, 200)}`)
 }
 
-/** Runs the row's current phase (one model call) and chains the next one. */
-async function runPhase(db: SupabaseClient, owner: string, caseId: string) {
-  const started = Date.now()
-  const { data: row } = await db.from('daily_cases').select('status, phase, work').eq('id', caseId).eq('owner_id', owner).maybeSingle()
-  if (!row || row.status !== 'generating' || !row.work) return
-  const w = row.work as Work
-  const phase = row.phase as Phase
-
-  // Only promise the model what this worker can actually sit through.
-  const budget = Math.min(PHASE_BUDGET_MS, remainingWallMs() - GUARD_MARGIN_MS)
-  if (budget < MIN_PHASE_MS) {
-    // This worker is nearly out of time. Re-chain so a fresh one picks the
-    // phase up; the row keeps its phase and work, so nothing is recomputed.
-    const handoffs = (w.handoffs ?? 0) + 1
-    if (handoffs > MAX_HANDOFFS) throw new Error(`phase "${phase}" could not get a worker with enough time left`)
-    console.log('[daily-case] handoff', caseId, phase, `#${handoffs}`, `${Math.round(budget / 1000)}s left`)
-    // setPhase refreshes phase_at, which also tells the wall-clock guard that
-    // the phase is alive in another invocation and must not be failed.
-    await setPhase(db, caseId, phase, { ...w, handoffs })
-    // Pause first: an immediate re-chain is likely to be routed straight back
-    // to this same worker, which would spend the handoff budget in a second.
-    await new Promise((r) => setTimeout(r, HANDOFF_WAIT_MS))
-    return chain(caseId, owner)
+/**
+ * The row already holds the next phase, so a failed hand-over is not fatal:
+ * the resume cron restarts any row whose phase_at is 3 min old.
+ */
+async function chainSafely(caseId: string, owner: string) {
+  try {
+    await chain(caseId, owner)
+  } catch (e) {
+    console.error('[daily-case] chain failed — the resume cron will pick it up', caseId, (e as Error).message)
   }
-  if (w.handoffs) w.handoffs = 0
-  const deadline = started + budget
-  const prompt = genPrompt({ topic: w.topic, difficulty: w.difficulty, patientSeed: w.seed, avoid: w.avoid, sources: w.sources, figures: w.figures, missingDrugs: w.missingDrugs })
-  const srcIds = new Set(w.sources.map((s) => s.id))
-  const figIds = new Set(w.figures.map((f) => f.id))
-
-  if (phase === 'generate' || phase === 'generate2') {
-    const half = phase === 'generate2'
-    const task = half
-      ? `\n\nWRITE PART 2 OF 2. The first half of this case is already written and is given below; keep every detail of it consistent (same patient, same numbers) and do NOT repeat it. Return ONLY: stages for ${PART2_KEYS.join(', ')} (in that order), plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found.\n\nPART 1 ALREADY WRITTEN:\n${JSON.stringify(w.half)}`
-      : `\n\nWRITE PART 1 OF 2. Return ONLY the title, the patient, and the stages for ${PART1_KEYS.join(', ')} (in that order) — nothing else. The remaining stages, the diagnosis and the management plan are written in a second pass, so do not reveal or decide them here beyond what these four stages legitimately contain.`
-    const retry = w.errs.length ? `\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return this part again:\n- ${w.errs.join('\n- ')}` : ''
-    const p = `${prompt}${task}${retry}`
-    w.attempt++
-    let errs: string[]
-    let value: CaseJson | null = null
-    let part1: CasePart1 | null = null
-    try {
-      if (half) {
-        const r = await callJson<CasePart2>(GEN_SYSTEM, p, CASE_PART2_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
-        w.model = r.model
-        value = mergeParts(w.half!, r.value)
-        errs = validateCase(value, srcIds, figIds)
-      } else {
-        const r = await callJson<CasePart1>(GEN_SYSTEM, p, CASE_PART1_SCHEMA, { maxTokens: 13000, deadline, effort: 'medium' })
-        w.model = r.model
-        part1 = r.value
-        errs = validatePart1(r.value, figIds)
-      }
-    } catch (e) {
-      // The provider ran past the time this worker had. The prompt is the only
-      // thing we control, so shrink it and start the phase again on a fresh
-      // worker; failing the day's case is the last resort.
-      if (e instanceof LlmError && e.status === 504) {
-        const timeouts = (w.timeouts ?? 0) + 1
-        if (timeouts > MAX_GEN_TIMEOUTS) throw e
-        console.log('[daily-case] generate timed out', caseId, `#${timeouts}`, '— retrying with a smaller prompt')
-        w.timeouts = timeouts
-        w.attempt--
-        w.sources = w.sources.slice(0, LEAN_SOURCES).map((s) => ({ ...s, text: s.text.slice(0, LEAN_CHARS) }))
-        w.figures = w.figures.slice(0, LEAN_FIGURES)
-        await setPhase(db, caseId, phase, w)
-        return chain(caseId, owner)
-      }
-      if (!(e instanceof SyntaxError)) throw e
-      errs = ['output was not valid JSON (it was probably cut off — be more concise)']
-    }
-    console.log('[daily-case]', phase, 'attempt', w.attempt, `${Math.round((Date.now() - started) / 1000)}s`, errs.length ? JSON.stringify(errs.slice(0, 10)) : 'valid')
-    if (!errs.length) {
-      w.errs = []
-      w.attempt = 0
-      if (part1) {
-        // first half accepted → write the second half in a fresh invocation
-        w.half = part1
-        await setPhase(db, caseId, 'generate2', w)
-        return chain(caseId, owner)
-      }
-      if (value) {
-        w.draft = value
-        await setPhase(db, caseId, 'check', w)
-        return chain(caseId, owner)
-      }
-    }
-    if (w.attempt >= 2) throw new Error(`${phase} failed validation twice: ${errs.slice(0, 6).join(' | ')}`)
-    w.errs = errs
-    // A merged-case fault that lives in the first half (its title or its four
-    // stages) cannot be fixed by rewriting the second half, so go back a pass.
-    const inFirstHalf = half && errs.some((e) => e.startsWith('title') || /^stages\[[0-3]\]/.test(e))
-    if (inFirstHalf) {
-      // keep the attempt count, so a fault that keeps coming back still fails
-      w.half = undefined
-      await setPhase(db, caseId, 'generate', w)
-      return chain(caseId, owner)
-    }
-    await setPhase(db, caseId, phase, w)
-    return chain(caseId, owner)
-  }
-
-  const c = w.draft!
-  if (phase === 'check') {
-    try {
-      const cited = new Set(citedIds(JSON.stringify(c)))
-      for (const d of c.doses) for (const id of d.source_ids ?? []) cited.add(id)
-      const r = await callJson<SelfCheck>(CHECK_SYSTEM, checkPrompt(c, w.sources.filter((s) => cited.has(s.id)), w.figures), SELF_CHECK_SCHEMA, {
-        maxTokens: 6000,
-        deadline,
-        effort: 'high',
-      })
-      w.check = r.value
-    } catch (e) {
-      console.error('[daily-case] self-check failed', e)
-      w.check = { consistent: false, issues: [], skipped: `self-check failed: ${(e as Error).message}` }
-    }
-    const major = w.check.issues.filter((i) => i.severity === 'major')
-    console.log('[daily-case] check', `${Math.round((Date.now() - started) / 1000)}s`, `${major.length} major / ${w.check.issues.length} issues`)
-    if (major.length) {
-      await setPhase(db, caseId, 'repair', w)
-      return chain(caseId, owner)
-    }
-    return finalize(db, owner, caseId, w, c)
-  }
-
-  if (phase === 'repair') {
-    const major = (w.check?.issues ?? []).filter((i) => i.severity === 'major')
-    const fixPrompt = `${prompt}\n\nHere is a draft case and the examiner's major issues. Return the complete corrected case (same schema), fixing every issue and changing nothing else unnecessarily.\n\nDRAFT:\n${JSON.stringify(c)}\n\nISSUES:\n${major.map((i) => `- ${i.location}: ${i.problem} → ${i.fix}`).join('\n')}`
-    let final = c
-    try {
-      const fixed = await callJson<CaseJson>(GEN_SYSTEM, fixPrompt, CASE_SCHEMA, { maxTokens: 20000, deadline, effort: 'medium' })
-      const errs = validateCase(fixed.value, srcIds, figIds)
-      if (!errs.length) {
-        final = fixed.value
-        w.check!.repaired = true
-      } else w.check!.skipped = `repair output rejected: ${errs.slice(0, 3).join(' | ')}`
-    } catch (e) {
-      w.check!.skipped = `repair failed: ${(e as Error).message}`
-    }
-    return finalize(db, owner, caseId, w, final)
-  }
-}
-
-async function finalize(db: SupabaseClient, owner: string, caseId: string, w: Work, c: CaseJson) {
-  // keep only the sources the case actually cites (+ attached figures)
-  const used = new Set(citedIds(JSON.stringify(c)))
-  for (const d of c.doses) for (const id of d.source_ids ?? []) used.add(id)
-  for (const s of c.stages) for (const f of s.figure_ids) used.add(f)
-  const srcMap: Record<string, Omit<SourceEntry, 'text'> & { excerpt: string }> = {}
-  for (const s of [...w.sources, ...w.figures]) {
-    if (!used.has(s.id)) continue
-    const { text, ...rest } = s
-    srcMap[s.id] = { ...rest, excerpt: text.slice(0, 600) }
-  }
-  const { error } = await db
-    .from('daily_cases')
-    .update({ status: 'ready', error: null, title: c.title, case_json: c, sources: srcMap, self_check: w.check ?? null, model: w.model ?? null, work: null, phase: null })
-    .eq('id', caseId)
-    .eq('owner_id', owner)
-  if (error) throw error
-  await db.from('case_topics').update({ last_used_at: new Date().toISOString() }).eq('id', w.topic.id)
-  console.log('[daily-case] ready', caseId, w.topic.slug, w.difficulty)
 }
 
 async function failCase(db: SupabaseClient, caseId: string, e: unknown) {
-  const msg = e instanceof LlmError ? `AI (${e.status}): ${e.message}` : String((e as Error)?.message ?? e)
+  const msg = errorText(e)
   console.error('[daily-case] failed', caseId, msg)
   // only a row still in flight — never clobber one that just went ready
-  await db.from('daily_cases').update({ status: 'failed', error: msg.slice(0, 1000), work: null, phase: null }).eq('id', caseId).eq('status', 'generating')
+  await db
+    .from('daily_cases')
+    .update({ status: 'failed', error: msg.slice(0, 1000), work: null, phase: null, next_attempt_at: null })
+    .eq('id', caseId)
+    .eq('status', 'generating')
 }
 
+
 /**
- * Marks the case failed because this worker is about to be reaped — unless the
- * row has moved on since this invocation started, which means a handoff or the
- * next phase is running elsewhere and this worker no longer owns the case.
+ * This worker is about to be reaped mid-phase. Unless the row has moved on
+ * since this invocation started (a handoff or the next phase is running
+ * elsewhere), count it as a timed-out attempt: shrink the prompt and leave the
+ * row for the resume cron after a backoff. Only the last attempt fails it.
  */
 async function failIfAbandoned(db: SupabaseClient, caseId: string, what: string, since: number) {
-  const { data } = await db.from('daily_cases').select('status, phase_at').eq('id', caseId).maybeSingle()
+  const { data } = await db.from('daily_cases').select('status, phase, phase_at, work').eq('id', caseId).maybeSingle()
   if (!data || data.status !== 'generating') return
   if (data.phase_at && new Date(data.phase_at).getTime() > since) return
-  await failCase(db, caseId, new Error(`ساخت کیس در مرحلهٔ ${what} به سقف زمانی سرور خورد`))
+  const msg = `ساخت کیس در مرحلهٔ ${what} به سقف زمانی سرور خورد`
+  const w = data.work as Work | null
+  if (!w || !data.phase) return failCase(db, caseId, new Error(msg))
+  // the in-flight attempt was counted in memory only; count it here
+  w.attempt = (w.attempt ?? 0) + 1
+  if (w.attempt >= MAX_ATTEMPTS) return failCase(db, caseId, new Error(`${msg} (پس از ${MAX_ATTEMPTS} تلاش)`))
+  leanify(w)
+  w.lastError = msg
+  await supabaseStore(db).setPhase(caseId, data.phase, w, { nextAttemptAt: Date.now() + backoffMs(w.attempt), note: msg })
 }
 
 /**
@@ -724,12 +492,18 @@ function background(db: SupabaseClient, caseId: string, what: string, job: Promi
 async function startGeneration(db: SupabaseClient, owner: string, kind: 'daily' | 'manual', slug?: string): Promise<{ caseId: string; status: string }> {
   const date = tehranDate()
   if (kind === 'daily') {
-    const { data: existing } = await db.from('daily_cases').select('id, status, phase_at, created_at').eq('owner_id', owner).eq('kind', 'daily').eq('case_date', date).maybeSingle()
+    // Failed rows stay in the table as a log; only a live one blocks a new start.
+    const { data: existing } = await db
+      .from('daily_cases')
+      .select('id, status, phase_at, created_at, next_attempt_at')
+      .eq('owner_id', owner)
+      .eq('kind', 'daily')
+      .eq('case_date', date)
+      .neq('status', 'failed')
+      .maybeSingle()
     if (existing) {
-      const last = new Date(existing.phase_at ?? existing.created_at).getTime()
-      const stale = existing.status === 'generating' && Date.now() - last > STALE_MS
-      if (existing.status !== 'failed' && !stale) return { caseId: existing.id, status: existing.status }
-      await db.from('daily_cases').delete().eq('id', existing.id)
+      if (!rowIsStale(existing)) return { caseId: existing.id, status: existing.status }
+      await failCase(db, existing.id, new Error('ساخت کیس روی سرور نیمه‌کاره ماند؛ دوباره شروع شد.'))
     }
   }
   const topic = await pickTopic(db, owner, slug)
@@ -742,7 +516,7 @@ async function startGeneration(db: SupabaseClient, owner: string, kind: 'daily' 
   if (error) {
     // two requests raced for today's daily case — return the winner
     if (kind === 'daily' && error.code === '23505') {
-      const { data: w } = await db.from('daily_cases').select('id, status').eq('owner_id', owner).eq('kind', 'daily').eq('case_date', date).single()
+      const { data: w } = await db.from('daily_cases').select('id, status').eq('owner_id', owner).eq('kind', 'daily').eq('case_date', date).neq('status', 'failed').single()
       return { caseId: w!.id, status: w!.status }
     }
     throw error
@@ -899,7 +673,7 @@ Deno.serve(async (req) => {
     if (body.action === 'step') {
       if (!viaSecret || !isUuid(body.caseId)) return json({ error: 'forbidden' }, 403)
       const caseId = body.caseId as string
-      background(db, caseId, 'generation', runPhase(db, owner, caseId).catch((e) => failCase(db, caseId, e)))
+      background(db, caseId, 'generation', runPhase(pipelineDeps(db), owner, caseId).catch((e) => failCase(db, caseId, e)))
       return json({ accepted: true }, 202)
     }
     if (body.action === 'generate') {

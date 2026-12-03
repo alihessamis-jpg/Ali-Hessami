@@ -128,20 +128,40 @@ export const CASE_SCHEMA = {
 // than an edge worker's whole life. It is therefore written in two halves,
 // one model call each: the first four stages, then the last three plus the
 // closing fields. See PART1_KEYS / PART2_KEYS.
+export const PART1_KEYS = STAGE_KEYS.slice(0, 4)
+export const PART2_KEYS = STAGE_KEYS.slice(4)
+
+/**
+ * A stages[] schema that only admits the given keys, with the exact item
+ * count. Gemini enforces enum / minItems / maxItems in responseSchema; the
+ * OpenAI-compatible engines get the same schema minus the item counts (see
+ * strictSchema). normalizeStages() repairs whatever still comes back wrong.
+ */
+export function stagesSchema(keys: readonly StageKey[]) {
+  return {
+    type: 'array',
+    minItems: keys.length,
+    maxItems: keys.length,
+    items: { ...STAGE_SCHEMA, properties: { ...STAGE_SCHEMA.properties, key: { type: 'string', enum: [...keys] } } },
+  }
+}
+
 export const CASE_PART1_SCHEMA = {
   type: 'object',
   required: ['title', 'patient', 'stages'],
-  properties: { title: str, patient: PATIENT_SCHEMA, stages: { type: 'array', items: STAGE_SCHEMA } },
+  properties: { title: str, patient: PATIENT_SCHEMA, stages: stagesSchema(PART1_KEYS) },
 } as const
 
 export const CASE_PART2_SCHEMA = {
   type: 'object',
   required: ['stages', 'final_diagnosis', 'summary', 'learning_points', 'mnemonic', 'doses', 'not_found'],
-  properties: { stages: { type: 'array', items: STAGE_SCHEMA }, ...CLOSING_PROPS },
+  properties: { stages: stagesSchema(PART2_KEYS), ...CLOSING_PROPS },
 } as const
 
-export const PART1_KEYS = STAGE_KEYS.slice(0, 4)
-export const PART2_KEYS = STAGE_KEYS.slice(4)
+/** Schema for re-asking only the stages that came back missing. */
+export function fillSchema(keys: readonly StageKey[]) {
+  return { type: 'object', required: ['stages'], properties: { stages: stagesSchema(keys) } }
+}
 
 export type CasePart1 = Pick<CaseJson, 'title' | 'patient' | 'stages'>
 export type CasePart2 = Omit<CaseJson, 'title' | 'patient'>
@@ -196,6 +216,8 @@ export const FEEDBACK_SCHEMA = {
 } as const
 
 export const NOT_FOUND_FA = 'در منابع Nephron یافت نشد'
+/** Put where a citation pointed at a source that was never given to the model. */
+export const UNSOURCED_FA = 'منبع در Nephron یافت نشد'
 const CITE_RE = /\[(S\d+(?:\s*[,،]\s*S\d+)*)\]/g
 
 export function citedIds(text: string): string[] {
@@ -266,13 +288,118 @@ export function validateCase(c: CaseJson, sourceIds: Set<string>, figureIds: Set
   if (!Array.isArray(c.doses)) c.doses = []
   if (!Array.isArray(c.not_found)) c.not_found = []
 
-  // every citation must point at a real source
+  // every citation must point at a real source (repairCitations() normally
+  // removes the bad ones before this runs)
   const all = JSON.stringify(c)
-  const bad = [...new Set(citedIds(all).filter((id) => !sourceIds.has(id)))]
+  const cited = citedIds(all)
+  const bad = [...new Set(cited.filter((id) => !sourceIds.has(id)))]
   if (bad.length) errs.push(`unknown source ids cited: ${bad.join(', ')} — cite only ids listed under SOURCES`)
+  let grounded = cited.some((id) => sourceIds.has(id))
   for (const d of c.doses) {
-    if (!d.source_ids?.length && !d.source_dose.includes('یافت نشد')) errs.push(`doses: ${d.drug} has no source_ids (or say «${NOT_FOUND_FA}»)`)
-    for (const id of d.source_ids ?? []) if (!sourceIds.has(id)) errs.push(`doses: ${d.drug} cites unknown ${id}`)
+    if (!d.source_ids?.length && !String(d.source_dose ?? '').includes('یافت نشد')) errs.push(`doses: ${d.drug} has no source_ids (or say «${NOT_FOUND_FA}»)`)
+    for (const id of d.source_ids ?? []) {
+      if (!sourceIds.has(id)) errs.push(`doses: ${d.drug} cites unknown ${id}`)
+      else grounded = true
+    }
   }
+  if (!grounded) errs.push('no statement cites a valid source — the case must be grounded in the SOURCES ([S#] ids)')
   return errs
+}
+
+// ------------------------------------------------------------------ repairs
+// The model's most common faults are structural (stages out of order, one
+// missing, one extra) or a stray [S#] that was never in SOURCES. Rejecting
+// the whole half for those costs a ~90 s call and, twice in a row, the day's
+// case. These repair what can be repaired without the model.
+
+export interface StageRepair {
+  stages: CaseStage[]
+  /** keys with no usable stage (absent or empty content) — re-ask only these */
+  missing: StageKey[]
+  /** stages thrown away: a key outside this part, or a duplicate */
+  dropped: number
+  reordered: boolean
+}
+
+/** Puts stages in `keys` order, drops extras and duplicates, reports what is missing. */
+export function normalizeStages(stages: unknown, keys: readonly StageKey[]): StageRepair {
+  const list = (Array.isArray(stages) ? stages : []).filter((s): s is CaseStage => !!s && typeof s === 'object')
+  const hasContent = (s: CaseStage | undefined) => !!s && typeof s.content === 'string' && s.content.trim() !== ''
+  const byKey = new Map<string, CaseStage>()
+  let dropped = 0
+  for (const s of list) {
+    if (!(keys as readonly string[]).includes(s.key)) {
+      dropped++
+      continue
+    }
+    const prev = byKey.get(s.key)
+    if (prev) dropped++
+    // keep the first copy unless it is empty and this one is not
+    if (!prev || (!hasContent(prev) && hasContent(s))) byKey.set(s.key, s)
+  }
+  const out: CaseStage[] = []
+  const missing: StageKey[] = []
+  for (const k of keys) {
+    const s = byKey.get(k)
+    if (hasContent(s)) out.push(s!)
+    else missing.push(k)
+  }
+  const kept = list.filter((s) => out.includes(s))
+  const reordered = kept.some((s, i) => s !== out[i])
+  return { stages: out, missing, dropped, reordered }
+}
+
+export interface CitationRepair {
+  /** unknown ids that were removed (with repeats) */
+  removed: string[]
+  /** statements whose only citations were unknown and now say UNSOURCED_FA */
+  unsourced: number
+}
+
+/**
+ * Removes [S#] ids that are not in `sourceIds`, in place, everywhere in the
+ * object. A bracket left with no valid id becomes «(منبع در Nephron یافت نشد)»
+ * so the claim is visibly unsourced instead of silently uncited. Dose rows get
+ * the same treatment on source_ids.
+ */
+export function repairCitations(obj: unknown, sourceIds: Set<string>): CitationRepair {
+  const removed: string[] = []
+  let unsourced = 0
+  const fix = (text: string) =>
+    text.replace(CITE_RE, (_m, group: string) => {
+      const ids = group.split(/[,،]/).map((x) => x.trim())
+      const ok = ids.filter((id) => sourceIds.has(id))
+      removed.push(...ids.filter((id) => !sourceIds.has(id)))
+      if (ok.length) return `[${ok.join(', ')}]`
+      unsourced++
+      return `(${UNSOURCED_FA})`
+    })
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return fix(v)
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) v[i] = walk(v[i])
+      return v
+    }
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      for (const k of Object.keys(o)) if (k !== 'source_ids') o[k] = walk(o[k])
+    }
+    return v
+  }
+  walk(obj)
+  const doses = (obj as { doses?: CaseDose[] } | null)?.doses
+  if (Array.isArray(doses)) {
+    for (const d of doses) {
+      if (!d || typeof d !== 'object') continue
+      const ids = Array.isArray(d.source_ids) ? d.source_ids : []
+      const ok = ids.filter((id) => sourceIds.has(id))
+      removed.push(...ids.filter((id) => !sourceIds.has(id)))
+      d.source_ids = ok
+      if (!ok.length && ids.length && !String(d.source_dose ?? '').includes('یافت نشد')) {
+        d.source_dose = `${d.source_dose ?? ''} (${UNSOURCED_FA})`.trim()
+        unsourced++
+      }
+    }
+  }
+  return { removed, unsourced }
 }

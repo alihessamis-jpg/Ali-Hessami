@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ensureTodayCase, listCaseAttempts, listDailyCases, requestCase, waitForCase } from '../../lib/api/dailyCases'
-import { caseStatus, caseStreak, CATEGORY_LABEL, tehranToday } from '../../lib/dailyCase'
+import { ensureTodayCase, isCaseWaiting, listCaseAttempts, listDailyCases, requestCase, retryTodayCase, waitForCase } from '../../lib/api/dailyCases'
+import { caseStatus, caseStreak, CATEGORY_LABEL, readableCaseError, tehranClock, tehranToday } from '../../lib/dailyCase'
 import { describeError } from '../../lib/debugError'
 import { toPersianDigits } from '../../lib/shamsi'
 import { DifficultyPill } from './CaseParts'
@@ -21,8 +21,28 @@ export function DailyCaseCard() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  // Follows a generating case until it is ready, failed, or waiting out a
+  // provider error (then the card says when the server will try again).
+  async function follow(row: DailyCase, isCancelled: () => boolean) {
+    let done = await waitForCase(row.id, (x) => !isCancelled() && setC(x))
+    // Still 'generating' and not waiting: the pipeline died (the edge worker
+    // was reaped mid-phase). Ask for today's case again — the server fails
+    // the stale row and starts over — and follow the new one.
+    if (!isCancelled() && done.status === 'generating' && !isCaseWaiting(done)) {
+      const fresh = await ensureTodayCase(today)
+      if (isCancelled()) return
+      if (fresh && fresh.id !== done.id) {
+        setC(fresh)
+        setAttempts([])
+        done = fresh.status === 'generating' ? await waitForCase(fresh.id, (x) => !isCancelled() && setC(x)) : fresh
+      }
+    }
+    if (!isCancelled()) setC(done)
+  }
+
   useEffect(() => {
     let cancelled = false
+    const isCancelled = () => cancelled
     ;(async () => {
       try {
         const [all, allAttempts] = await Promise.all([listDailyCases(), listCaseAttempts()])
@@ -33,27 +53,7 @@ export function DailyCaseCard() {
         if (cancelled) return
         setC(row)
         if (row) setAttempts(allAttempts.filter((a) => a.caseId === row!.id))
-        // still generating → keep polling quietly
-        if (row?.status === 'generating') {
-          let done = await waitForCase(row.id, (x) => !cancelled && setC(x))
-          // Still 'generating' means the pipeline died (the edge worker was
-          // reaped mid-phase), so the row will never finish. Ask for today's
-          // case again — the function drops the stale row and starts over —
-          // and follow the new one instead of spinning forever.
-          if (!cancelled && done.status === 'generating') {
-            const fresh = await ensureTodayCase(today)
-            if (cancelled) return
-            if (fresh && fresh.id !== done.id) {
-              setC(fresh)
-              setAttempts(allAttempts.filter((a) => a.caseId === fresh.id))
-              done = fresh.status === 'generating' ? await waitForCase(fresh.id, (x) => !cancelled && setC(x)) : fresh
-            }
-            if (!cancelled && done.status === 'generating') {
-              setError('ساخت کیس امروز ناتمام ماند. دوباره تلاش کنید یا کمی بعد صفحه را تازه کنید.')
-            }
-          }
-          if (!cancelled) setC(done)
-        }
+        if (row?.status === 'generating' && !isCaseWaiting(row)) await follow(row, isCancelled)
       } catch (e) {
         if (!cancelled) setError(describeError(e))
       }
@@ -61,7 +61,23 @@ export function DailyCaseCard() {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follow() only reads `today`
   }, [today])
+
+  async function rebuild() {
+    setBusy(true)
+    setError(null)
+    try {
+      const row = await retryTodayCase()
+      setC(row)
+      setAttempts([])
+      if (row?.status === 'generating') await follow(row, () => false)
+    } catch (e) {
+      setError(describeError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function newCase() {
     setBusy(true)
@@ -76,9 +92,12 @@ export function DailyCaseCard() {
   }
 
   const { status, score } = caseStatus(attempts)
+  const waiting = isCaseWaiting(c)
   const statusLabel =
     c?.status === 'generating'
-      ? 'در حال ساخت…'
+      ? waiting
+        ? 'در انتظار تلاش دوباره'
+        : 'در حال ساخت…'
       : c?.status === 'failed'
         ? 'ساخت ناموفق'
         : status === 'done'
@@ -104,17 +123,35 @@ export function DailyCaseCard() {
       </div>
 
       {!c && !error && <p className="np-small np-fa">در حال آماده‌سازی کیس امروز…</p>}
-      {c && (
-        <Link to={`/daily-case/${c.id}`} className="dc-today-body">
-          <b className="np-fa" dir="auto">
-            {c.status === 'ready' ? c.title : 'کیس امروز از منابع کتابخانه ساخته می‌شود'}
-          </b>
-          <div className="dc-meta np-fa">
-            <span className="dc-chip">{CATEGORY_LABEL[c.topicCategory ?? ''] ?? c.topicCategory ?? '—'}</span>
-            <DifficultyPill d={c.difficulty} />
-            <span className={`dc-chip dc-st-${c.status === 'ready' ? status : c.status}`}>{statusLabel}</span>
-          </div>
-        </Link>
+      {c?.status === 'failed' ? (
+        <div className="dc-today-fail" role="status">
+          <b className="np-fa">کیس امروز ساخته نشد</b>
+          <p className="np-small np-fa">{readableCaseError(c.error)}</p>
+          {c.error && (
+            <details className="np-small">
+              <summary className="np-fa">جزئیات فنی</summary>
+              <code dir="auto">{c.error}</code>
+            </details>
+          )}
+        </div>
+      ) : (
+        c && (
+          <Link to={`/daily-case/${c.id}`} className="dc-today-body">
+            <b className="np-fa" dir="auto">
+              {c.status === 'ready' ? c.title : 'کیس امروز از منابع کتابخانه ساخته می‌شود'}
+            </b>
+            <div className="dc-meta np-fa">
+              <span className="dc-chip">{CATEGORY_LABEL[c.topicCategory ?? ''] ?? c.topicCategory ?? '—'}</span>
+              <DifficultyPill d={c.difficulty} />
+              <span className={`dc-chip dc-st-${c.status === 'ready' ? status : c.status}`}>{statusLabel}</span>
+            </div>
+            {waiting && (
+              <p className="np-small np-fa">
+                {readableCaseError(c.error)} تلاش بعدی حدود ساعت {tehranClock(c.nextAttemptAt!)}.
+              </p>
+            )}
+          </Link>
+        )
       )}
       {error && <p className="form-error np-fa">{error}</p>}
 
@@ -123,6 +160,11 @@ export function DailyCaseCard() {
           <Link to={`/daily-case/${c.id}`} className="np-btn sm">
             {status === 'done' ? 'مرور کیس' : status === 'in-progress' ? 'ادامه' : 'شروع'}
           </Link>
+        )}
+        {c?.status === 'failed' && (
+          <button type="button" className="np-btn sm" onClick={() => void rebuild()} disabled={busy}>
+            {busy ? '…' : 'ساخت دوباره'}
+          </button>
         )}
         <Link to="/daily-case" className="np-btn ghost sm">
           آرشیو

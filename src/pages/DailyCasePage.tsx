@@ -6,6 +6,7 @@ import {
   getDailyCase,
   gradeStage,
   isCaseStuck,
+  isCaseWaiting,
   listCaseAttempts,
   listCaseImages,
   saveAttempt,
@@ -16,7 +17,7 @@ import {
 } from '../lib/api/dailyCases'
 import { addReadingItemFromQuestion, updateReadingItemSrs } from '../lib/api/readingItems'
 import { getImagingSignedUrl } from '../lib/storage'
-import { caseScore, CATEGORY_LABEL, REVIEW_THRESHOLD, stagePoints, addDaysIso, tehranToday } from '../lib/dailyCase'
+import { caseScore, CATEGORY_LABEL, REVIEW_THRESHOLD, stagePoints, addDaysIso, readableCaseError, tehranClock, tehranToday } from '../lib/dailyCase'
 import { describeError } from '../lib/debugError'
 import { rootTopicForCategories } from '../lib/api/topicHub'
 import { CASE_CATEGORY_TO_HUB } from '../lib/topicHub'
@@ -163,6 +164,21 @@ export function DailyCasePage() {
         </div>
       )
     }
+    if (isCaseWaiting(c)) {
+      return (
+        <div className="np-page" dir="rtl">
+          <div className="np-card dc-wait np-fa">
+            <h2>ساخت کیس موقتاً متوقف است</h2>
+            <p className="np-small">
+              {readableCaseError(c.error)} سرور خودش حدود ساعت {tehranClock(c.nextAttemptAt!)} دوباره تلاش می‌کند؛ لازم نیست کاری بکنید.
+            </p>
+            <Link to="/today" className="td-outline">
+              بازگشت
+            </Link>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="np-page" dir="rtl">
         <div className="np-card dc-wait np-fa">
@@ -178,7 +194,13 @@ export function DailyCasePage() {
       <div className="np-page" dir="rtl">
         <div className="np-card np-fa">
           <h2>ساخت این کیس ناموفق بود</h2>
-          <p className="form-error" dir="auto">{c.error}</p>
+          <p className="np-small">{readableCaseError(c.error)}</p>
+          {c.error && (
+            <details className="np-small">
+              <summary>جزئیات فنی</summary>
+              <code dir="auto">{c.error}</code>
+            </details>
+          )}
           <Link to="/daily-case" className="td-outline">
             بازگشت به آرشیو
           </Link>

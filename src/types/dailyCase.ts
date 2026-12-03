@@ -93,6 +93,8 @@ export interface DailyCase {
   createdAt: string
   /** when the generation pipeline last moved; null once the case is ready */
   phaseAt?: string | null
+  /** set while the server waits out a provider error before the next attempt */
+  nextAttemptAt?: string | null
 }
 
 export interface StageFeedback {

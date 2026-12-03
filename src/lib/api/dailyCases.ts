@@ -31,6 +31,7 @@ interface CaseRow {
   self_check: SelfCheckReport | null
   created_at: string
   phase_at?: string | null
+  next_attempt_at?: string | null
   case_topics?: { name: string; category: string } | null
 }
 
@@ -52,6 +53,7 @@ function caseToDomain(r: CaseRow): DailyCase {
     selfCheck: r.self_check,
     createdAt: r.created_at,
     phaseAt: r.phase_at ?? null,
+    nextAttemptAt: r.next_attempt_at ?? null,
   }
 }
 
@@ -83,7 +85,7 @@ function attemptToDomain(r: AttemptRow): CaseAttempt {
   }
 }
 
-const LIST_COLS = 'id, case_date, kind, topic_id, difficulty, status, error, title, created_at, phase_at, case_topics(name, category)'
+const LIST_COLS = 'id, case_date, kind, topic_id, difficulty, status, error, title, created_at, phase_at, next_attempt_at, case_topics(name, category)'
 
 /** Archive list — without the (large) case_json / sources columns. */
 export async function listDailyCases(): Promise<DailyCase[]> {
@@ -105,15 +107,22 @@ export async function getDailyCase(id: string): Promise<DailyCase | null> {
   return data ? caseToDomain(data as CaseRow) : null
 }
 
+/**
+ * Today's daily case. Failed attempts stay in the table as a log next to the
+ * live one, so prefer a live (ready / generating) row and fall back to the
+ * latest failure.
+ */
 export async function getCaseForDate(date: string): Promise<DailyCase | null> {
   const { data, error } = await supabase
     .from('daily_cases')
     .select(LIST_COLS)
     .eq('kind', 'daily')
     .eq('case_date', date)
-    .maybeSingle()
+    .order('created_at', { ascending: false })
   if (error) throw error
-  return data ? caseToDomain({ ...(data as unknown as CaseRow), case_json: null, sources: null, self_check: null }) : null
+  const rows = (data ?? []) as unknown as CaseRow[]
+  const row = rows.find((r) => r.status !== 'failed') ?? rows[0]
+  return row ? caseToDomain({ ...row, case_json: null, sources: null, self_check: null }) : null
 }
 
 export async function listCaseTopics(): Promise<CaseTopic[]> {
@@ -161,27 +170,39 @@ export const CASE_STALE_MS = 6 * 60_000
 
 export function isCaseStuck(c: DailyCase | null | undefined, now = Date.now()): boolean {
   if (!c || c.status !== 'generating') return false
-  const last = new Date(c.phaseAt ?? c.createdAt).getTime()
+  // waiting out a provider error: the server's resume cron restarts it on time
+  if (c.nextAttemptAt && Date.parse(c.nextAttemptAt) > now - CASE_STALE_MS) return false
+  const last = Math.max(new Date(c.phaseAt ?? c.createdAt).getTime(), c.nextAttemptAt ? Date.parse(c.nextAttemptAt) : 0)
   return Number.isFinite(last) && now - last > CASE_STALE_MS
 }
 
+/** The server is between attempts (quota / outage), not stuck. */
+export function isCaseWaiting(c: DailyCase | null | undefined, now = Date.now()): boolean {
+  return !!c && c.status === 'generating' && !!c.nextAttemptAt && Date.parse(c.nextAttemptAt) > now
+}
+
 /**
- * Today's daily case, (re)starting generation when there is none, when the
- * last attempt failed, or when it was killed mid-flight. Asking the function
- * for it is what clears a stale row, so this is the only safe way to land on
- * today's case.
+ * Today's daily case, starting generation when there is none yet (the cron
+ * did not run) or when the live one was killed mid-flight. A failed day is
+ * returned as is — the Today card offers «ساخت دوباره» instead of silently
+ * spending quota on every visit.
  */
 export async function ensureTodayCase(date: string): Promise<DailyCase | null> {
   const row = await getCaseForDate(date)
-  if (row && row.status !== 'failed' && !isCaseStuck(row)) return row
+  if (row && !isCaseStuck(row)) return row
+  return retryTodayCase()
+}
+
+/** Starts today's daily case again (the server keeps the failed row as a log). */
+export async function retryTodayCase(): Promise<DailyCase | null> {
   const { caseId } = await requestCase('daily')
   return getDailyCase(caseId)
 }
 
 /**
  * Polls a generating case until it is ready/failed. Returns the case still
- * marked 'generating' if the pipeline stalled or the timeout passed, so the
- * caller can restart it rather than showing a spinner that never resolves.
+ * marked 'generating' if the pipeline stalled, the server is waiting out a
+ * provider error, or the timeout passed — the caller decides what to show.
  */
 export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, timeoutMs = 6 * 60_000): Promise<DailyCase> {
   const until = Date.now() + timeoutMs
@@ -190,7 +211,7 @@ export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, t
     if (!c) throw new Error('case disappeared')
     onTick?.(c)
     if (c.status !== 'generating') return c
-    if (isCaseStuck(c) || Date.now() > until) return c
+    if (isCaseStuck(c) || isCaseWaiting(c) || Date.now() > until) return c
     await new Promise((r) => setTimeout(r, 5000))
   }
 }

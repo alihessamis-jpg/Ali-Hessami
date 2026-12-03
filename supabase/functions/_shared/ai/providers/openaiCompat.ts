@@ -207,7 +207,12 @@ export function strictSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(strictSchema)
   if (schema && typeof schema === 'object') {
     const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(schema)) out[k] = strictSchema(v)
+    for (const [k, v] of Object.entries(schema)) {
+      // item counts are not accepted by every strict-mode engine (Groq,
+      // some OpenRouter models); callers validate counts themselves
+      if (k === 'minItems' || k === 'maxItems') continue
+      out[k] = strictSchema(v)
+    }
     const s = schema as { type?: unknown; properties?: Record<string, unknown> }
     if (s.type === 'object') {
       out.additionalProperties = false

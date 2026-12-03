@@ -8,6 +8,9 @@ stage, archived at `/daily-case`.
 | Part | Where |
 |---|---|
 | Tables, RLS, topic seed, owner-scoped search, Vault secret, cron | `daily_case_migration.sql` |
+| Resume cron (every minute), recorded as it runs in the DB | `daily_case_resume_migration.sql` |
+| Backoff (`next_attempt_at`), 3 h / 40 min caps, 03:30 UTC retry, failed rows kept | `daily_case_resilience_migration.sql` (run after the two above) |
+| Pipeline phases, repairs, retries (testable, deps injected) | `supabase/functions/generate-daily-case/pipeline.ts` + `tests/pipeline.test.ts` |
 | Generation / grading / case chat | `supabase/functions/generate-daily-case/` (deploy with `verify_jwt = false`; it checks the JWT or the secret itself) |
 | Today card | `src/components/dailyCase/DailyCaseCard.tsx` |
 | Case page (stages, hints, skip, feedback, chat, uploads, final) | `src/pages/DailyCasePage.tsx` |
@@ -25,17 +28,42 @@ stage, archived at `/daily-case`.
 3. **Retrieval** (no model): `case_search_library()` per short search term over
    the user's library + guidelines + atlas; Harriet Lane monographs for the
    topic's drugs (`drug_reference`); figures from `library_chapter_figures`.
-4. **Generate** → JSON schema → validator (7 stages in order, every answer /
-   pearl / learning point cited with a real `[S#]`, mcq keys in range, labs ≥ 6
-   rows, figure ids real) → one retry with the validator's errors.
+4. **Generate** in two halves (stages 1–4, then 5–7 + closing fields) →
+   JSON schema → repair → validator. The schema pins each half's stage keys
+   and count (Gemini `responseSchema`), and the prompt ends with the output
+   contract again: the stage order and the exact list of valid `[S#]` ids.
+   - **Stage repair**: stages are re-ordered, extras and duplicates dropped;
+     a missing (or empty) stage is re-asked on its own in a short `fill` call.
+   - **Citation repair**: `[S#]` ids that were never in SOURCES are removed;
+     a claim left with none reads «منبع در Nephron یافت نشد». Only a case with
+     no valid citation at all is rejected. Removed ids are logged in
+     `self_check.citationRepairs`.
+   - Anything else the validator rejects is retried with the errors as
+     feedback.
 5. **Self-check** (second model call): lab arithmetic, doses vs Harriet Lane,
    eGFR, citation support, spoilers, figure relevance. Major issues → one
    **repair** call.
 
 Each step is its own edge invocation (the free plan kills a function after
 150 s), chained by the function calling itself with the Vault secret.
-Progress is on the row (`phase`, `phase_at`, `work`); a row stuck in
-`generating` for 6 min is treated as dead and regenerated.
+Progress is on the row (`phase`, `phase_at`, `work`, `next_attempt_at`).
+
+### Retries
+
+Each phase gets up to **4 model calls**. Provider errors — quota (429),
+outage (503), timeout (504) — do not fail the case: the row stays
+`generating`, `error` holds the last provider message, and
+`next_attempt_at` is set **1, 5, then 15 min** ahead (a timeout also shrinks
+the prompt, keeping drug monographs and every source the first half cites).
+The every-minute cron `daily_case_resume_stalled()` restarts a row when its
+`next_attempt_at` has passed, or when its phase has not moved for 3 min (the
+worker died). It fails a row that is still generating after **3 h** (daily)
+or **40 min** (extra case).
+
+Failed rows stay in `daily_cases` as a log; the one-daily-case-per-day index
+ignores them. The UI never shows them as cases: the archive mentions failures
+from the last 2 days in one line, and Today shows a readable error with
+«ساخت دوباره».
 
 Nothing image-like is generated: imaging is a text report; pathology links
 to real library figures; users can upload their own de-identified images
@@ -61,7 +89,14 @@ select * from cron.job_run_details where jobid = (select jobid from cron.job whe
 select cron.alter_job((select jobid from cron.job where jobname = 'daily-case-generator'), schedule := '30 23 * * *');
 ```
 
+`daily-case-retry`: `30 3 * * *` UTC = 07:00 Tehran, same body. The `cron`
+action is idempotent — a ready or still-live case is left alone — so this
+only rebuilds a day whose case failed. `daily-case-resume`: every minute, see
+*Retries*.
+
 If the case isn't there when Today opens (cron failed), the card requests it.
+A failed day is not rebuilt automatically on every visit (that would burn
+quota); the card offers «ساخت دوباره».
 
 ## AI provider and quota
 

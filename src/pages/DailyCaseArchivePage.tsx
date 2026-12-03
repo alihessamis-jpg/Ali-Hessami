@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listCaseAttempts, listDailyCases, requestCase } from '../lib/api/dailyCases'
-import { bestScores, caseStreak, CATEGORY_LABEL, DIFFICULTY_LABEL, statsByCategory, tehranToday } from '../lib/dailyCase'
+import { bestScores, caseStreak, CATEGORY_LABEL, DIFFICULTY_LABEL, readableCaseError, splitArchiveCases, statsByCategory, tehranToday } from '../lib/dailyCase'
 import { shamsiWeekdayLabel } from '../lib/dailyVerse'
 import { toPersianDigits } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
@@ -18,7 +18,14 @@ const GREG = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric'
 // (topic / difficulty / score), search, «حل دوباره», and per-topic stats.
 export function DailyCaseArchivePage() {
   const navigate = useNavigate()
-  const [cases, setCases] = useState<Row[]>([])
+  const [allCases, setCases] = useState<Row[]>([])
+  // failed generations are not cases: never shown as cards, and only the last
+  // two days are mentioned at all (the rows stay in the table as a log)
+  const { cases, recentFailures } = useMemo(() => splitArchiveCases(allCases, tehranToday()), [allCases])
+  // today's daily case failed and nothing replaced it yet → rebuild that one, else an extra case
+  const today = tehranToday()
+  const retryKind: 'daily' | 'manual' =
+    recentFailures.some((f) => f.kind === 'daily' && f.caseDate === today) && !cases.some((c) => c.kind === 'daily' && c.caseDate === today) ? 'daily' : 'manual'
   const [attempts, setAttempts] = useState<CaseAttempt[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -67,10 +74,10 @@ export function DailyCaseArchivePage() {
     })
   }, [cases, cat, diff, scoreF, q, best])
 
-  async function newCase() {
+  async function newCase(kind: 'daily' | 'manual' = 'manual') {
     setBusy(true)
     try {
-      const { caseId } = await requestCase('manual')
+      const { caseId } = await requestCase(kind)
       navigate(`/daily-case/${caseId}`)
     } catch (e) {
       setError(describeError(e))
@@ -170,6 +177,17 @@ export function DailyCaseArchivePage() {
 
       {error && <p className="form-error">{error}</p>}
 
+      {recentFailures.length > 0 && (
+        <div className="np-card np-fa dc-arch-fails" role="status">
+          <span className="np-small">
+            {toPersianDigits(recentFailures.length)} ساخت ناموفق در دو روز اخیر — {readableCaseError(recentFailures[0].error)}
+          </span>
+          <button type="button" className="np-btn ghost sm" onClick={() => void newCase(retryKind)} disabled={busy}>
+            {busy ? '…' : 'ساخت دوباره'}
+          </button>
+        </div>
+      )}
+
       {shown.length === 0 ? (
         <div className="np-card">
           <EmptyState>{cases.length ? 'کیسی با این فیلترها نیست.' : 'هنوز کیسی ساخته نشده.'}</EmptyState>
@@ -188,7 +206,7 @@ export function DailyCaseArchivePage() {
                 </div>
                 <Link to={`/daily-case/${c.id}`} className="dc-arch-main">
                   <b className="np-fa" dir="auto">
-                    {c.status === 'ready' ? c.title : c.status === 'generating' ? 'در حال ساخت…' : 'ساخت ناموفق'}
+                    {c.status === 'ready' ? c.title : 'در حال ساخت…'}
                   </b>
                   <div className="dc-meta np-fa">
                     <span className="dc-chip">{CATEGORY_LABEL[c.topicCategory ?? ''] ?? c.topicCategory}</span>

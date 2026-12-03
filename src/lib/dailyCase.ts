@@ -119,3 +119,39 @@ export function sourceHref(s: CaseSource): string | null {
   return `/academy/reader/${s.chapterId}${s.anchor && s.kind !== 'figure' ? `#${s.anchor}` : ''}`
 }
 
+
+// ---------------------------------------------------------------- generation failures
+
+/** Failed generations older than this many days drop out of every list (the rows stay as a log). */
+export const FAILED_VISIBLE_DAYS = 2
+
+/**
+ * What the archive lists: never a failed generation as a case card. Failures
+ * from the last FAILED_VISIBLE_DAYS days are returned separately so the page
+ * can mention them in one line; older ones are dropped.
+ */
+export function splitArchiveCases<T extends Pick<DailyCase, 'status' | 'caseDate'>>(cases: T[], today: string): { cases: T[]; recentFailures: T[] } {
+  const cutoff = addDaysIso(today, -FAILED_VISIBLE_DAYS)
+  return {
+    cases: cases.filter((c) => c.status !== 'failed'),
+    recentFailures: cases.filter((c) => c.status === 'failed' && c.caseDate >= cutoff),
+  }
+}
+
+/** Turns a raw generation error (daily_cases.error) into one sentence a user can act on. */
+export function readableCaseError(raw: string | null | undefined): string {
+  const e = String(raw ?? '')
+  if (/AI \(429\)|quota|سهمیه|rate.?limit/i.test(e)) return 'سهمیهٔ روزانهٔ هوش مصنوعی پر شده بود. سهمیه حدود ساعت ۱۰:۳۰ تا ۱۱:۳۰ صبح به وقت تهران ریست می‌شود.'
+  if (/AI \(50[34]\)|در دسترس نیستند|timed out|timeout/i.test(e)) return 'موتورهای هوش مصنوعی موقتاً در دسترس نبودند یا پاسخشان طول کشید.'
+  if (/AI \(401\)/.test(e)) return 'کلید هوش مصنوعی روی سرور معتبر نیست؛ باید در تنظیمات Supabase بررسی شود.'
+  if (/failed validation|missing stages|not valid JSON/i.test(e)) return 'خروجی هوش مصنوعی چند بار ناقص بود و کیس ساخته نشد.'
+  if (/no statement cites a valid source/i.test(e)) return 'برای این کیس هیچ منبع معتبری از کتابخانه ارجاع داده نشد.'
+  if (/too few library passages/i.test(e)) return 'برای موضوع انتخاب‌شده متن کافی در کتابخانه پیدا نشد.'
+  if (/سقف زمانی|نیمه‌کاره|could not get a worker/.test(e)) return 'ساخت کیس روی سرور بیش از حد طول کشید و متوقف شد.'
+  return 'ساخت کیس ناموفق بود.'
+}
+
+/** "۱۴:۳۵" in Tehran time, for «تلاش بعدی». */
+export function tehranClock(iso: string): string {
+  return new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+}
