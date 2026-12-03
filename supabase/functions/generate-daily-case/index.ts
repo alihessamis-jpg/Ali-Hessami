@@ -437,7 +437,6 @@ async function failCase(db: SupabaseClient, caseId: string, e: unknown) {
     .eq('status', 'generating')
 }
 
-
 /**
  * This worker is about to be reaped mid-phase. Unless the row has moved on
  * since this invocation started (a handoff or the next phase is running
