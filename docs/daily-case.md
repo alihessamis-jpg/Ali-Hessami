@@ -9,7 +9,7 @@ stage, archived at `/daily-case`.
 |---|---|
 | Tables, RLS, topic seed, owner-scoped search, Vault secret, cron | `daily_case_migration.sql` |
 | Resume cron (every minute), recorded as it runs in the DB | `daily_case_resume_migration.sql` |
-| Backoff (`next_attempt_at`), 3 h / 40 min caps, 03:30 UTC retry, failed rows kept | `daily_case_resilience_migration.sql` (run after the two above) |
+| Backoff (`next_attempt_at`), 3 h / 40 min caps, 08:10 UTC retry, failed rows kept | `daily_case_resilience_migration.sql` (run after the two above) |
 | Pipeline phases, repairs, retries (testable, deps injected) | `supabase/functions/generate-daily-case/pipeline.ts` + `tests/pipeline.test.ts` |
 | Generation / grading / case chat | `supabase/functions/generate-daily-case/` (deploy with `verify_jwt = false`; it checks the JWT or the secret itself) |
 | Today card | `src/components/dailyCase/DailyCaseCard.tsx` |
@@ -89,7 +89,7 @@ select * from cron.job_run_details where jobid = (select jobid from cron.job whe
 select cron.alter_job((select jobid from cron.job where jobname = 'daily-case-generator'), schedule := '30 23 * * *');
 ```
 
-`daily-case-retry`: `30 3 * * *` UTC = 07:00 Tehran, same body. The `cron`
+`daily-case-retry`: `10 8 * * *` UTC = 11:40 Tehran (after the Gemini daily quota resets at midnight Pacific), same body. The `cron`
 action is idempotent — a ready or still-live case is left alone — so this
 only rebuilds a day whose case failed. `daily-case-resume`: every minute, see
 *Retries*.

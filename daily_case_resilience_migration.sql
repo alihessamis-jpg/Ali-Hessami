@@ -8,7 +8,8 @@
 --    for 40 minutes (the backoff alone is 21 min). Past that it is failed.
 -- 3. Failed rows are kept as a log. The one-daily-case-per-day rule now
 --    ignores them, so a retry inserts a new row next to the failed one.
--- 4. A second daily run at 03:30 UTC (07:00 Tehran): if the 23:30 UTC run did
+-- 4. A second daily run at 08:10 UTC (11:40 Tehran, just after the Gemini quota
+--    resets at midnight Pacific): if the 23:30 UTC run did
 --    not produce a ready case, it starts one again. ({"action":"cron"} is
 --    idempotent: a ready or still-live case is left alone.)
 -- Safe to run more than once.
@@ -80,7 +81,7 @@ begin
     perform cron.unschedule(jobid) from cron.job where jobname = 'daily-case-retry';
     perform cron.schedule(
       'daily-case-retry',
-      '30 3 * * *',
+      '10 8 * * *',
       $job$
       select net.http_post(
         url := 'https://yguoxkixgsjoellewvch.supabase.co/functions/v1/generate-daily-case',
