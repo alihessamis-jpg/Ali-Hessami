@@ -26,14 +26,19 @@ import {
 import {
   BACKOFF_MS,
   MAX_ATTEMPTS,
+  QUOTA_SLACK_MS,
   leanify,
   runPhase,
   type CaseStore,
   type Phase,
   type PipelineDeps,
+  type Planner,
   type SourceEntry,
   type Work,
 } from '../pipeline.ts'
+import { GROQ_LIMITS, LEAN_SPACING_MS, type EngineInfo, type LeanMeta } from '../leanPrompt.ts'
+import { estimateTokens } from '../../_shared/ai/tokenEstimate.ts'
+import { nextPacificMidnight } from '../../_shared/ai/quotaReset.ts'
 
 // ------------------------------------------------------------------ fixtures
 const src = (n: number, kind: SourceEntry['kind'] = 'lib'): SourceEntry => ({
@@ -90,13 +95,20 @@ const part2 = (over: Partial<CasePart2> = {}): CasePart2 => ({
 const CONSISTENT = { consistent: true, issues: [] }
 
 // ------------------------------------------------------------------ harness
-type Reply = { value: unknown } | { error: unknown }
-type Kind = 'part1' | 'part2' | 'fill' | 'check' | 'case'
+const GEMINI: EngineInfo = { provider: 'gemini', model: 'mock', jsonMode: 'schema' }
+const GROQ: EngineInfo = { provider: 'groq', model: 'openai/gpt-oss-120b', jsonMode: 'object' }
+/** `via`: the engine that answers (default Gemini). A plan it refuses (null) is a 504, as the router reports it. */
+type Reply = ({ value: unknown } | { error: unknown }) & { via?: EngineInfo }
+type Kind = 'part1' | 'part2' | 'fill' | 'check' | 'case' | 'lean' | 'refused'
 
 interface Call {
   kind: Kind
   prompt: string
   schema: Record<string, unknown>
+  provider: string
+  maxTokens: number
+  schemaHint?: string
+  meta?: unknown
 }
 
 function kindOf(schema: Record<string, unknown>): Kind {
@@ -156,12 +168,19 @@ async function simulate(replies: Reply[], opts: { stopOnWait?: boolean } = {}) {
   }
   const deps: PipelineDeps = {
     store,
-    callJson: async <T,>(_s: string, prompt: string, schema: Record<string, unknown>) => {
-      calls.push({ kind: kindOf(schema), prompt, schema })
+    callJson: async <T, M>(plan: Planner<M>) => {
       const r = replies.shift()
-      if (!r) throw new Error(`unexpected model call #${calls.length} (${kindOf(schema)})`)
+      const via = r?.via ?? GEMINI
+      const p = plan(via)
+      if (!p) {
+        calls.push({ kind: 'refused', prompt: '', schema: {}, provider: via.provider, maxTokens: 0 })
+        throw new LlmError(504, 'no engine could take this request')
+      }
+      const lean = (p.meta as { lean?: boolean } | null)?.lean === true
+      calls.push({ kind: lean ? 'lean' : kindOf(p.schema), prompt: p.prompt, schema: p.schema, provider: via.provider, maxTokens: p.maxTokens, schemaHint: p.schemaHint, meta: p.meta })
+      if (!r) throw new Error(`unexpected model call #${calls.length} (${calls.at(-1)!.kind})`)
       if ('error' in r) throw r.error
-      return { value: structuredClone(r.value) as T, model: 'mock' }
+      return { value: structuredClone(r.value) as T, model: `${via.provider}:${via.model}`, meta: p.meta }
     },
     chain: async (id) => {
       queue.push(id)
@@ -289,10 +308,10 @@ describe('failure 2 — unknown source ids are removed and marked, not rejected'
   })
 })
 
-async function simulateWithSources(sources: SourceEntry[], replies: Reply[]) {
+async function simulateWithSources(sources: SourceEntry[], replies: Reply[], stopOnWait = false) {
   const original = SOURCES.splice(0, SOURCES.length, ...sources)
   try {
-    return await simulate(replies)
+    return await simulate(replies, { stopOnWait })
   } finally {
     SOURCES.splice(0, SOURCES.length, ...original)
   }
@@ -356,5 +375,111 @@ describe('leanify', () => {
     expect(ids).toContain('S15')
     expect(ids.filter((id) => !['S14', 'S15'].includes(id))).toHaveLength(12)
     expect(w.lean).toBe(true)
+  })
+})
+
+// ------------------------------------------------------------------ 4. Groq: lean, chunked prompts
+const viaGroq = (value: unknown): Reply => ({ value, via: GROQ })
+const pick = (keys: StageKey[], cite = 'S1') => keys.map((k) => stage(k, cite))
+
+describe('failure 4 — Groq 413: lean prompts that fit its 8 000 TPM', () => {
+  it('Groq alone writes the case in 2+2 chunks, each under the token caps, 60 s apart', async () => {
+    const { title, patient } = part1()
+    const tail: Partial<CasePart2> = part2()
+    delete tail.stages
+    const { row, calls, waits } = await simulate([
+      viaGroq({ title, patient, stages: pick(['presentation', 'exam']) }),
+      viaGroq({ stages: pick(['labs', 'imaging']) }),
+      viaGroq({ stages: pick(['workup', 'diagnosis'], 'S2') }),
+      viaGroq({ ...tail, stages: pick(['management'], 'S2') }),
+      { value: CONSISTENT },
+    ])
+    expect(row.status).toBe('ready')
+    expect(row.caseJson!.stages.map((s) => s.key)).toEqual([...STAGE_KEYS])
+    expect(row.caseJson!.title).toBe(title)
+    expect(row.caseJson!.final_diagnosis).toBe('Minimal change disease')
+    const lean = calls.filter((c) => c.kind === 'lean')
+    expect(lean.map((c) => (c.meta as LeanMeta).keys)).toEqual([['presentation', 'exam'], ['labs', 'imaging'], ['workup', 'diagnosis'], ['management']])
+    for (const c of lean) {
+      const m = c.meta as LeanMeta
+      expect(m.estInput).toBeLessThanOrEqual(GROQ_LIMITS.inputCap)
+      expect(m.estInput + c.maxTokens).toBeLessThanOrEqual(GROQ_LIMITS.tpm)
+      expect(c.maxTokens).toBeGreaterThanOrEqual(GROQ_LIMITS.minOutput)
+      // the JSON schema is not repeated: a one-line shape instead
+      expect(c.prompt).not.toContain('"properties"')
+      expect(c.schemaHint!.length).toBeLessThan(800)
+      expect(estimateTokens(c.prompt, c.schemaHint)).toBeLessThan(GROQ_LIMITS.inputCap)
+    }
+    // the drug monograph goes only to the management chunk; the title only to the first
+    expect(lean[3].prompt).toContain('[S15]')
+    expect(lean[0].prompt).not.toContain('[S15]')
+    expect((lean[0].meta as LeanMeta).head).toBe(true)
+    expect((lean[3].meta as LeanMeta).tail).toBe(true)
+    // later chunks see the case so far
+    expect(lean[1].prompt).toContain('CASE SO FAR')
+    expect(lean[1].prompt).toContain('[presentation]')
+    // 60 s between Groq calls within a half
+    expect(waits.filter((w) => w === LEAN_SPACING_MS)).toHaveLength(2)
+  })
+
+  it('a half begun on Groq is finished by Gemini in one call', async () => {
+    const { title, patient } = part1()
+    const { row, calls } = await simulate([
+      viaGroq({ title, patient, stages: pick(['presentation', 'exam']) }),
+      { value: { stages: pick(['labs', 'imaging']) } },
+      { value: part2() },
+      { value: CONSISTENT },
+    ])
+    expect(row.status).toBe('ready')
+    // a stages-only schema (the harness labels it 'fill')
+    expect(calls.map((c) => [c.kind, c.provider])).toEqual([['lean', 'groq'], ['fill', 'gemini'], ['part2', 'gemini'], ['check', 'gemini']])
+    expect(calls[1].prompt).toContain('WRITE ONLY THESE STAGES: labs, imaging')
+    expect(row.caseJson!.stages.map((s) => s.key)).toEqual([...STAGE_KEYS])
+  })
+
+  it('the self-check is never sent to Groq (too big): the case is published unchecked', async () => {
+    const { row, calls } = await simulate([{ value: part1() }, { value: part2() }, { value: null, via: GROQ }])
+    expect(row.status).toBe('ready')
+    expect(calls.at(-1)!.kind).toBe('refused')
+    expect((row.selfCheck as { skipped?: string }).skipped).toContain('self-check failed')
+  })
+
+  it('huge passages are shrunk under the cap', async () => {
+    const big = SOURCES.map((s) => ({ ...s, text: 'نفروتیک '.repeat(400) }))
+    const { calls } = await simulateWithSources(big, [viaGroq({ ...part1(), stages: pick(['presentation', 'exam']) })], true)
+    const m = calls[0].meta as LeanMeta
+    expect(m.estInput).toBeLessThanOrEqual(GROQ_LIMITS.inputCap)
+    expect(m.estInput + calls[0].maxTokens).toBeLessThanOrEqual(GROQ_LIMITS.tpm)
+  })
+})
+
+// ------------------------------------------------------------------ 5. daily quota: wait for the reset
+describe('failure 5 — a spent daily quota waits for the reset instead of 1/5/15 min', () => {
+  it('429 with every engine cooling down until midnight Pacific → one wait to then, attempt given back', async () => {
+    const t0 = Date.parse('2026-12-02T23:30:00Z')
+    const reset = nextPacificMidnight(t0)
+    expect(new Date(reset).toISOString()).toBe('2026-12-03T08:00:00.000Z') // 11:30 Tehran
+    const quota = { error: new LlmError(429, 'همهٔ موتورهای مجاز موقتاً محدود شده‌اند', 'all_failed', { quota: true, retryAt: reset }) }
+    const { row } = await simulate([quota], { stopOnWait: true })
+    expect(row.status).toBe('generating')
+    expect(Date.parse(row.nextAttemptAt!)).toBe(reset + QUOTA_SLACK_MS)
+    expect(row.error).toContain('AI (429, quota)')
+    expect(row.work!.attempt).toBe(0)
+    expect(row.work!.quotaResetAt).toBe(new Date(reset + QUOTA_SLACK_MS).toISOString())
+  })
+
+  it('after the reset the case is built', async () => {
+    const reset = nextPacificMidnight(Date.parse('2026-12-02T23:30:00Z'))
+    const quota = { error: new LlmError(429, 'limited', 'all_failed', { quota: true, retryAt: reset }) }
+    const { row, waits } = await simulate([quota, { value: part1() }, { value: part2() }, { value: CONSISTENT }])
+    expect(row.status).toBe('ready')
+    expect(waits).toEqual([reset + QUOTA_SLACK_MS - Date.parse('2026-12-02T23:30:00Z')])
+  })
+
+  it('a 429 that clears within the backoff keeps the 1-minute backoff', async () => {
+    const soon = { error: new LlmError(429, 'limited', 'all_failed', { retryAt: Date.parse('2026-12-02T23:30:20Z') }) }
+    const { row } = await simulate([soon], { stopOnWait: true })
+    expect(Date.parse(row.nextAttemptAt!) - Date.parse('2026-12-02T23:30:00Z')).toBe(BACKOFF_MS[0])
+    expect(row.work!.attempt).toBe(1)
   })
 })

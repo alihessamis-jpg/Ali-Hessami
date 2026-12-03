@@ -178,7 +178,8 @@ export function isCaseStuck(c: DailyCase | null | undefined, now = Date.now()): 
 
 /** The server is between attempts (quota / outage), not stuck. */
 export function isCaseWaiting(c: DailyCase | null | undefined, now = Date.now()): boolean {
-  return !!c && c.status === 'generating' && !!c.nextAttemptAt && Date.parse(c.nextAttemptAt) > now
+  // no error note = the 60 s pause between Groq chunks: still building, keep polling
+  return !!c && c.status === 'generating' && !!c.error && !!c.nextAttemptAt && Date.parse(c.nextAttemptAt) > now
 }
 
 /**
@@ -204,7 +205,8 @@ export async function retryTodayCase(): Promise<DailyCase | null> {
  * marked 'generating' if the pipeline stalled, the server is waiting out a
  * provider error, or the timeout passed — the caller decides what to show.
  */
-export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, timeoutMs = 6 * 60_000): Promise<DailyCase> {
+// 15 min: on the Groq fallback a case is written in 60 s-spaced chunks
+export async function waitForCase(id: string, onTick?: (c: DailyCase) => void, timeoutMs = 15 * 60_000): Promise<DailyCase> {
   const until = Date.now() + timeoutMs
   for (;;) {
     const c = await getDailyCase(id)

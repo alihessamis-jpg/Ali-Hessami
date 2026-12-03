@@ -5,6 +5,7 @@
 // alone, so the provider-specific parsing lives only here.
 
 import type { ProviderId } from './providerTypes.ts'
+import { msUntilQuotaReset } from './quotaReset.ts'
 
 export type ErrorKind =
   | 'rate_limit' //   429 / RESOURCE_EXHAUSTED per-minute limits
@@ -30,6 +31,11 @@ export class ProviderError extends Error {
     /** internal detail for server logs only — never sent to the browser */
     public detail: string,
     public retryAfterMs: number | null = null,
+    /**
+     * 'provider': the limit is shared by every model of this provider (a
+     * project-wide daily quota) — trying its other models only burns requests.
+     */
+    public scope: 'model' | 'provider' = 'model',
   ) {
     super(`${provider} ${kind} (${status})`)
   }
@@ -45,7 +51,8 @@ export const shouldRetrySame = (e: ProviderError) => RETRY_SAME_KINDS.has(e.kind
 
 /** Default cooldown per kind when the provider gives no Retry-After. */
 export function cooldownMs(e: ProviderError): number {
-  if (e.retryAfterMs != null && e.retryAfterMs > 0) return Math.min(e.retryAfterMs, 6 * 3600_000)
+  // a daily quota may legitimately be a whole day away
+  if (e.retryAfterMs != null && e.retryAfterMs > 0) return Math.min(e.retryAfterMs, e.kind === 'quota' ? 24 * 3600_000 : 6 * 3600_000)
   switch (e.kind) {
     case 'rate_limit':
       return 60_000
@@ -80,10 +87,10 @@ export function parseRetryAfter(headers: Headers | null, body: string, now = Dat
 }
 
 /** Classify a non-2xx HTTP response. */
-export function classifyHttp(provider: ProviderId, status: number, body: string, headers: Headers | null = null): ProviderError {
+export function classifyHttp(provider: ProviderId, status: number, body: string, headers: Headers | null = null, now = Date.now()): ProviderError {
   const b = body.toLowerCase()
-  const retryAfter = parseRetryAfter(headers, body)
-  const err = (kind: ErrorKind, ra: number | null = null) => new ProviderError(provider, kind, status, body.slice(0, 500), ra)
+  const retryAfter = parseRetryAfter(headers, body, now)
+  const err = (kind: ErrorKind, ra: number | null = null, scope: 'model' | 'provider' = 'model') => new ProviderError(provider, kind, status, body.slice(0, 500), ra, scope)
 
   // credentials — never a reason to switch providers (it hides misconfiguration)
   if (status === 401 || b.includes('api_key_invalid') || b.includes('api key not valid') || b.includes('invalid api key') || b.includes('incorrect api key'))
@@ -94,8 +101,19 @@ export function classifyHttp(provider: ProviderId, status: number, body: string,
   }
   if (status === 402) return err('quota', retryAfter) // OpenRouter: out of credits
   if (status === 429) {
-    const daily = /per.?day|daily|insufficient_quota|quota exceeded|exceeded your current quota|billing/.test(b)
-    return err(daily ? 'quota' : 'rate_limit', retryAfter)
+    // Gemini says "You exceeded your current quota" for per-minute limits too;
+    // its quotaId names the window (…PerMinute… / …PerDay…).
+    const perMinute = /per.?minute|\b(rpm|tpm)\b/.test(b)
+    const perDay = /per.?day|daily|\b(rpd|tpd)\b/.test(b)
+    const daily = perDay || (!perMinute && /insufficient_quota|quota exceeded|exceeded your current quota|billing/.test(b))
+    if (!daily) return err('rate_limit', retryAfter)
+    if (provider === 'gemini') {
+      // A Gemini daily quota belongs to the Google Cloud project: every Gemini
+      // model fails the same way until midnight Pacific. Its retryDelay ("39s")
+      // is not the real reset, so wait for the reset itself.
+      return err('quota', Math.max(retryAfter ?? 0, msUntilQuotaReset(now)), 'provider')
+    }
+    return err('quota', retryAfter)
   }
   if (status === 408) return err('timeout', retryAfter)
   // a request too big for this model / tier: another provider may take it; small requests still work here

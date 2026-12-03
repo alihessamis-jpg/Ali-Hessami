@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ensureTodayCase, isCaseWaiting, listCaseAttempts, listDailyCases, requestCase, retryTodayCase, waitForCase } from '../../lib/api/dailyCases'
-import { caseStatus, caseStreak, CATEGORY_LABEL, readableCaseError, tehranClock, tehranToday } from '../../lib/dailyCase'
+import { caseStatus, caseStreak, CATEGORY_LABEL, quotaBlockedMessage, quotaBlockedUntil, readableCaseError, tehranClock, tehranToday } from '../../lib/dailyCase'
 import { describeError } from '../../lib/debugError'
 import { toPersianDigits } from '../../lib/shamsi'
 import { DifficultyPill } from './CaseParts'
@@ -93,6 +93,8 @@ export function DailyCaseCard() {
 
   const { status, score } = caseStatus(attempts)
   const waiting = isCaseWaiting(c)
+  // the last failure was the spent daily quota: rebuilding now would only fail again
+  const quotaUntil = quotaBlockedUntil(c)
   const statusLabel =
     c?.status === 'generating'
       ? waiting
@@ -126,7 +128,7 @@ export function DailyCaseCard() {
       {c?.status === 'failed' ? (
         <div className="dc-today-fail" role="status">
           <b className="np-fa">کیس امروز ساخته نشد</b>
-          <p className="np-small np-fa">{readableCaseError(c.error)}</p>
+          <p className="np-small np-fa">{quotaUntil ? quotaBlockedMessage(quotaUntil) : readableCaseError(c.error)}</p>
           {c.error && (
             <details className="np-small">
               <summary className="np-fa">جزئیات فنی</summary>
@@ -162,7 +164,13 @@ export function DailyCaseCard() {
           </Link>
         )}
         {c?.status === 'failed' && (
-          <button type="button" className="np-btn sm" onClick={() => void rebuild()} disabled={busy}>
+          <button
+            type="button"
+            className="np-btn sm"
+            onClick={() => void rebuild()}
+            disabled={busy || !!quotaUntil}
+            title={quotaUntil ? quotaBlockedMessage(quotaUntil) : undefined}
+          >
             {busy ? '…' : 'ساخت دوباره'}
           </button>
         )}

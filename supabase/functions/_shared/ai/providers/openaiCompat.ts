@@ -185,7 +185,11 @@ export function createOpenAICompatTarget(cfg: OpenAICompatConfig): ProviderTarge
 
     async generateJson(req: JsonRequest, signal: AbortSignal): Promise<OneShotResult> {
       const prompt =
-        cfg.jsonMode === 'schema' ? req.prompt : `${req.prompt}\n\nReturn ONLY a JSON object matching this JSON schema, with no other text:\n${JSON.stringify(req.schema)}`
+        cfg.jsonMode === 'schema'
+          ? req.prompt
+          : req.schemaHint
+            ? `${req.prompt}\n\nReturn ONLY a JSON object of this shape, with no other text:\n${req.schemaHint}`
+            : `${req.prompt}\n\nReturn ONLY a JSON object matching this JSON schema, with no other text:\n${JSON.stringify(req.schema)}`
       const extra =
         cfg.jsonMode === 'schema'
           ? { response_format: { type: 'json_schema', json_schema: { name: 'result', strict: true, schema: strictSchema(req.schema) } } }

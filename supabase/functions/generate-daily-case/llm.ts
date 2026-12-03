@@ -6,10 +6,11 @@
 //
 // Public API is unchanged for index.ts: callJson / callText / LlmError / PROVIDER.
 
-import { routedJson, routedText, LlmError } from '../_shared/ai/simpleCalls.ts'
+import { routedJson, routedJsonPlan, routedText, LlmError, type JsonPlanner } from '../_shared/ai/simpleCalls.ts'
 import { anyEngineConfigured, routerDeps } from '../_shared/ai/denoDeps.ts'
 
 export { LlmError }
+export type { JsonPlanner }
 
 /** Truthy when at least one AI engine has a key. */
 export const PROVIDER: string | null = anyEngineConfigured() ? 'multi-engine' : null
@@ -39,6 +40,21 @@ export async function callJson<T>(
   })
   console.log('[daily-case] answered by', r.modelLabel)
   return { value: r.value, model: r.modelLabel, raw: '' }
+}
+
+/**
+ * Structured-output call whose prompt is built per engine (the case pipeline
+ * sends Groq a lean, chunked prompt that fits its 8 k tokens-per-minute cap).
+ */
+export async function callJsonPlan<T, M>(plan: JsonPlanner<M>, opts: { deadline: number; maxTokens: number }): Promise<LlmResult<T> & { meta: M }> {
+  const r = await routedJsonPlan<T, M>(await routerDeps('daily-case'), plan, {
+    maxTokens: opts.maxTokens,
+    deadline: opts.deadline,
+    mode: 'study',
+    action: 'daily_case',
+  })
+  console.log('[daily-case] answered by', r.modelLabel)
+  return { value: r.value, model: r.modelLabel, raw: '', meta: r.meta }
 }
 
 /** Plain-text call (case chat). */
