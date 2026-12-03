@@ -51,6 +51,7 @@ import { SelectionAsk } from '../components/assistant/SelectionAsk'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { STUDY_CHIPS } from '../components/assistant/AssistantChat'
 import { TranslatedChapter } from '../components/library/TranslatedChapter'
+import { buildChapterExport, chapterExportFileName, shareOrDownloadText } from '../lib/chapterExport'
 
 const TEXT_SCALE_KEY = 'np-reader-text-scale'
 const TEXT_SCALE_MIN = 0.9
@@ -829,6 +830,18 @@ export function ReaderPage() {
     }
   }
 
+  async function handleExportChapter() {
+    if (!chapter) return
+    const text = buildChapterExport({ chapter, parts, bookTitle })
+    const name = chapterExportFileName(bookTitle, chapter.chapterNumber, chapter.title)
+    try {
+      const result = await shareOrDownloadText(name, text)
+      if (result === 'downloaded') setMessage(`فایل «${name}» دانلود شد.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Export failed')
+    }
+  }
+
   async function handleMarkRead() {
     if (!chapter) return
     try {
@@ -1292,6 +1305,18 @@ export function ReaderPage() {
                 disabled={dueCount === 0 && newCount === 0}
               >
                 Review {dueCount} due cards
+              </button>
+            </div>
+          </section>
+
+          <section className="np-card np-fade" dir="rtl">
+            <h2>خروجی کل فصل</h2>
+            <span className="np-small">
+              متن کامل فصل{parts.length > 0 ? ' (همهٔ بخش‌ها)' : ''} و جمع‌بندی بالینی، به‌صورت یک فایل Markdown — برای NotebookLM، Files یا Drive.
+            </span>
+            <div className="endrow">
+              <button type="button" className="np-btn" onClick={() => void handleExportChapter()} disabled={!chapter.note?.trim() && !parts.some((p) => p.note?.trim())}>
+                ⬇️ خروجی برای NotebookLM
               </button>
             </div>
           </section>
