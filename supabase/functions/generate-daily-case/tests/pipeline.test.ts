@@ -25,6 +25,7 @@ import {
 } from '../caseSchema.ts'
 import {
   BACKOFF_MS,
+  DEFER_MS,
   MAX_ATTEMPTS,
   leanify,
   runPhase,
@@ -123,7 +124,10 @@ interface Row {
  * next_attempt_at is picked up the way daily_case_resume_stalled() does it:
  * the clock jumps to that time and the column is cleared.
  */
-async function simulate(replies: Reply[], opts: { stopOnWait?: boolean } = {}) {
+async function simulate(replies: Reply[], opts: { stopOnWait?: boolean; chainedWallMs?: number } = {}) {
+  // a chained step can land on the worker that just finished the previous
+  // phase (little wall clock left); a cron step always gets a fresh one
+  let wallMs = 140_000
   let clock = Date.parse('2026-12-02T23:30:00Z')
   const start = clock
   const calls: Call[] = []
@@ -168,7 +172,7 @@ async function simulate(replies: Reply[], opts: { stopOnWait?: boolean } = {}) {
     },
     now: () => clock,
     sleep: async () => {},
-    remainingWallMs: () => 140_000,
+    remainingWallMs: () => wallMs,
     phaseBudgetMs: 120_000,
   }
   const step = () =>
@@ -179,11 +183,13 @@ async function simulate(replies: Reply[], opts: { stopOnWait?: boolean } = {}) {
   for (let guard = 0; guard < 60; guard++) {
     if (queue.length) {
       queue.shift()
+      if (guard > 0 && opts.chainedWallMs) wallMs = opts.chainedWallMs
       await step()
     } else if (row.status === 'generating' && row.nextAttemptAt && !opts.stopOnWait) {
       // the resume cron: due row → clear next_attempt_at, POST {action:'step'}
       clock = Date.parse(row.nextAttemptAt)
       row.nextAttemptAt = null
+      wallMs = 140_000
       await step()
     } else break
   }
@@ -344,6 +350,24 @@ describe('failure 3 — 504 / quota keep the row generating and retry with backo
     const { row, calls } = await simulate([unavailable(401)])
     expect(row.status).toBe('failed')
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('heavy phase chained onto a half-spent worker', () => {
+  it('waits for a fresh worker instead of burning an attempt on a sure timeout', async () => {
+    // production 2026-12-04: generate2 chained back onto the worker that ran
+    // generate, ~55 s left, timed out, then succeeded a minute later
+    const { row, calls, waits } = await simulate([{ value: part1() }, { value: part2() }, { value: CONSISTENT }], { chainedWallMs: 60_000 })
+    expect(row.status).toBe('ready')
+    expect(calls.map((c) => c.kind)).toEqual(['part1', 'part2', 'check'])
+    expect(waits).toEqual([DEFER_MS])
+  })
+
+  it('the light check phase still runs on a half-spent worker', async () => {
+    const { row, waits } = await simulate([{ value: part1() }, { value: part2() }, { value: CONSISTENT }], { chainedWallMs: 80_000 })
+    expect(row.status).toBe('ready')
+    // only generate2 (heavy) waited; check ran at once
+    expect(waits).toEqual([DEFER_MS])
   })
 })
 

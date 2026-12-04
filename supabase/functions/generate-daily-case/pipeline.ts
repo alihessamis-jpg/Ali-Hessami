@@ -83,6 +83,8 @@ export interface Work {
   errs: string[]
   /** consecutive times this phase was handed to a new invocation for time */
   handoffs?: number
+  /** consecutive times a heavy phase waited for a fresh worker */
+  defers?: number
   /** the prompt has been shrunk after a timeout */
   lean?: boolean
   /** a half that came back with stages missing: only those are re-asked */
@@ -149,6 +151,15 @@ export const GUARD_MARGIN_MS = 10_000
 // may need repeating until it is reaped.
 export const HANDOFF_WAIT_MS = 4_000
 export const MAX_HANDOFFS = 12
+// generate / generate2 / repair write up to 13–20 k tokens and need most of a
+// fresh worker. The phase chained from a finished phase often lands back on that
+// worker with only ~40–60 s left, which used to burn one of MAX_ATTEMPTS on a
+// certain timeout. Such a phase is instead deferred to the resume cron, which
+// starts it in a fresh worker.
+export const HEAVY_PHASES: ReadonlySet<string> = new Set(['generate', 'generate2', 'repair'])
+export const MIN_HEAVY_PHASE_MS = 95_000
+export const DEFER_MS = 20_000
+export const MAX_DEFERS = 6
 export const LEAN_SOURCES = 12
 export const LEAN_CHARS = 1100
 export const LEAN_FIGURES = 20
@@ -324,6 +335,14 @@ export async function runPhase(deps: PipelineDeps, owner: string, caseId: string
     return deps.chain(caseId, owner)
   }
   if (w.handoffs) w.handoffs = 0
+  if (HEAVY_PHASES.has(phase) && budget < MIN_HEAVY_PHASE_MS && (w.defers ?? 0) < MAX_DEFERS) {
+    // Not a failed attempt: just wait for a worker with the whole wall clock.
+    const defers = (w.defers ?? 0) + 1
+    log('defer', caseId, phase, `budget ${Math.round(budget / 1000)} s`, `#${defers}`)
+    await deps.store.setPhase(caseId, phase, { ...w, defers }, { nextAttemptAt: started + DEFER_MS })
+    return
+  }
+  if (w.defers) w.defers = 0
   const ctx: Ctx = { deps, owner, caseId, w, started, deadline: started + budget, log }
 
   if (phase === 'generate' || phase === 'generate2' || phase === 'fill') return generationPhase(ctx, phase)
