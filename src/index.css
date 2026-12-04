@@ -11673,6 +11673,9 @@ div.hx-acc-head { cursor: default; }
 }
 .sp-go {
   flex-shrink: 0;
+  text-decoration: none;
+  padding: 8px 14px !important;
+  -webkit-tap-highlight-color: transparent;
   font-size: 12px;
   font-weight: 800;
   color: #fff;

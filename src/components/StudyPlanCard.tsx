@@ -135,7 +135,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
     },
     questions: {
       title: `${fa(targets.questions)} سؤال بورد`,
-      detail: focus ? `از همان فصل · ${fa(focus.answered)} از ${fa(focus.total)} سؤال فصل تا امروز` : 'از همان فصل',
+      detail: focus ? `از همان فصل | ${fa(focus.answered)} از ${fa(focus.total)} سؤال فصل تا امروز` : 'از همان فصل',
       to: questionsLink,
       progress: `${fa(Math.min(todayAct.questions, targets.questions))} / ${fa(targets.questions)}`,
     },
@@ -167,7 +167,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
           <h2 className="np-fa">برنامه امروز</h2>
         </div>
         <span className="np-pill np-fa" style={{ color: '#0B6670', background: '#DDF3F1' }}>
-          هفته {fa(weekIndex + 1)} · {WEEKDAY_FA[weekdayOf(today)]}
+          هفته {fa(weekIndex + 1)} | {WEEKDAY_FA[weekdayOf(today)]}
         </span>
       </div>
 
@@ -176,7 +176,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
           <div className="sp-fill" style={{ width: `${todayStatus.percent}%` }} />
         </div>
         <span className="np-small np-fa">
-          {fa(todayStatus.doneCount)} از {fa(todayStatus.total)} · {fa(todayStatus.percent)}٪
+          {fa(todayStatus.doneCount)} از {fa(todayStatus.total)} | {fa(todayStatus.percent)}٪
         </span>
       </div>
 
@@ -206,7 +206,11 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
                 </span>
                 {info.progress && !done && <span className="sp-count np-fa">{info.progress}</span>}
               </Link>
-              {isNext && <span className="sp-go np-fa">برو ←</span>}
+              {isNext && (
+                <Link to={info.to} className="sp-go np-fa">
+                  برو ←
+                </Link>
+              )}
             </li>
           )
         })}
@@ -218,7 +222,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
         <div className="sp-week-head">
           <b className="np-fa">{isFriday(today) ? 'گزارش این هفته' : 'هفت روز اخیر'}</b>
           <span className="np-small np-fa">
-            روز کامل: {fa(fullDays)}/{fa(week.length)} · میانگین {fa(avg)}٪ · زنجیره کیس: {fa(streak)} روز
+            روز کامل: {fa(fullDays)}/{fa(week.length)} | میانگین {fa(avg)}٪ | زنجیره کیس: {fa(streak)} روز
           </span>
         </div>
         <div style={{ width: '100%', height: 140 }} dir="ltr">
