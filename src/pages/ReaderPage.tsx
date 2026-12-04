@@ -19,6 +19,7 @@ import {
   listLibraryHighlights,
   listTopicIdsForChapter,
   logPagesRead,
+  listReadingLog,
   updateLibraryCardFsrs,
   updateLibraryChapter,
   updateLibraryChapterPart,
@@ -51,6 +52,9 @@ import { SelectionAsk } from '../components/assistant/SelectionAsk'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { STUDY_CHIPS } from '../components/assistant/AssistantChat'
 import { TranslatedChapter } from '../components/library/TranslatedChapter'
+import { ReadingGoalBar } from '../components/library/ReadingGoalBar'
+import { localIsoDate } from '../lib/dailyVerse'
+import { targetsForWeek, weekIndexFor } from '../lib/studyPlan'
 import { buildChapterExport, chapterExportFileName, shareOrDownloadText } from '../lib/chapterExport'
 
 const TEXT_SCALE_KEY = 'np-reader-text-scale'
@@ -273,6 +277,15 @@ export function ReaderPage() {
   const activeStatus = selectedPart ? selectedPart.status : chapter?.status
 
   const sections = useMemo(() => parseSections(activeNote), [activeNote])
+
+  // today's pages (all chapters) for the reading-goal bar of the study plan
+  const [todayPages, setTodayPages] = useState<number | null>(null)
+  useEffect(() => {
+    const today = localIsoDate()
+    listReadingLog(2)
+      .then((log) => setTodayPages(log.find((l) => l.logDate === today)?.pagesRead ?? 0))
+      .catch(() => setTodayPages(null))
+  }, [])
 
   // v1.3: every `.figure` the chapter note references, vs. the ones that
   // actually have an uploaded image (figureUrls) -- the gap is what "Add
@@ -547,7 +560,8 @@ export function ReaderPage() {
     })
       .then((updated) => {
         setChapter(updated)
-        if (deltaPages > 0) return logPagesRead(deltaPages)
+        if (deltaPages > 0)
+          return logPagesRead(deltaPages).then(() => setTodayPages((n) => (n === null ? n : n + deltaPages)))
       })
       .catch(() => {
         // best-effort — reading progress isn't critical path
@@ -1107,6 +1121,20 @@ export function ReaderPage() {
               {quickCheck.length > 0 && <a href="#qc">✓ Quick check</a>}
             </nav>
           </>
+        )}
+
+        {!selectedPart && (
+          <ReadingGoalBar
+            chapterId={chapter.id}
+            startPage={chapter.startPage}
+            endPage={chapter.endPage}
+            pages={chapter.pages}
+            sections={sections}
+            currentSectionIndex={currentSectionIndex}
+            furthestSectionIndex={furthestSectionIndex}
+            todayPages={todayPages}
+            target={targetsForWeek(weekIndexFor(localIsoDate())).pages}
+          />
         )}
 
         <div className="stack">

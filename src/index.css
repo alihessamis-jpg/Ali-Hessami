@@ -11700,3 +11700,69 @@ div.hx-acc-head { cursor: default; }
   gap: 4px 12px;
   margin-bottom: 6px;
 }
+
+/* ---- Reader: today's reading goal (ReadingGoalBar) ---- */
+.rd-goal {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid #dce7f7;
+  box-shadow: 0 6px 20px rgba(20, 40, 80, 0.08);
+  font-size: 13px;
+}
+.rd-goal.done {
+  border-color: #CDEBDB;
+  background: rgba(243, 250, 246, 0.96);
+}
+.rd-goal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.rd-goal-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: #EEF0F3;
+  overflow: hidden;
+}
+.rd-goal-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #1E5BD8;
+  transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rd-goal.done .rd-goal-bar i {
+  background: #0B8A5F;
+}
+.rd-goal-next {
+  font-weight: 800;
+  color: #fff;
+  background: #111;
+  border-radius: 99px;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+.rd-goal-stop::before {
+  content: '🏁 پایان مطالعهٔ امروز — اینجا بس است';
+  display: block;
+  margin: 18px 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #FFF4DE;
+  border: 1px dashed #E0A030;
+  color: #7A4B00;
+  font: 700 14px 'Vazirmatn', sans-serif;
+  text-align: center;
+}
