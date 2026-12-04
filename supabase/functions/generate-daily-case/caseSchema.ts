@@ -158,6 +158,15 @@ export const CASE_PART2_SCHEMA = {
   properties: { stages: stagesSchema(PART2_KEYS), ...CLOSING_PROPS },
 } as const
 
+/** Some stages of a half, optionally with the head (title, patient) and/or the closing fields. */
+export function partSchema(keys: readonly StageKey[], head: boolean, tail: boolean) {
+  return {
+    type: 'object',
+    required: [...(head ? ['title', 'patient'] : []), 'stages', ...(tail ? Object.keys(CLOSING_PROPS) : [])],
+    properties: { ...(head ? { title: str, patient: PATIENT_SCHEMA } : {}), stages: stagesSchema(keys), ...(tail ? CLOSING_PROPS : {}) },
+  }
+}
+
 /** Schema for re-asking only the stages that came back missing. */
 export function fillSchema(keys: readonly StageKey[]) {
   return { type: 'object', required: ['stages'], properties: { stages: stagesSchema(keys) } }

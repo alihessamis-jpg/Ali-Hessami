@@ -16,8 +16,28 @@
 //   outage / 504 timeout) keep the row 'generating' and set next_attempt_at
 //   1, 5, 15 minutes out. The database cron daily_case_resume_stalled() picks
 //   the row up when that time has passed.
+// - A 429 after which every engine is cooling down (a spent daily quota)
+//   waits until the first engine is back — for Gemini's daily quota that is
+//   midnight Pacific — instead of burning attempts 1, 5 and 15 minutes later.
+//
+// Engines with a small tokens-per-minute budget (Groq) get a lean prompt that
+// writes one or two stages per call (leanPrompt.ts); the half is assembled
+// over several phases, 60 s apart, in work.partial.
 
-import { LlmError } from '../_shared/ai/simpleCalls.ts'
+import { LlmError, type JsonPlan } from '../_shared/ai/simpleCalls.ts'
+import { nextPacificMidnight } from '../_shared/ai/quotaReset.ts'
+import {
+  compactSoFar,
+  citedSoFar,
+  GROQ_LIMITS,
+  isLeanEngine,
+  LEAN_SPACING_MS,
+  leanPlan,
+  nextChunk,
+  type EngineInfo,
+  type LeanLimits,
+  type LeanMeta,
+} from './leanPrompt.ts'
 import {
   CASE_PART1_SCHEMA,
   CASE_PART2_SCHEMA,
@@ -30,6 +50,7 @@ import {
   citedIds,
   fillSchema,
   mergeParts,
+  partSchema,
   normalizeStages,
   repairCitations,
   validateCase,
@@ -91,6 +112,12 @@ export interface Work {
   fill?: { of: GenPhase; missing: StageKey[]; partial: CasePart1 | CasePart2 }
   /** first half of the case, written by the 'generate' phase */
   half?: CasePart1
+  /** stages of the current half already written by lean (chunked) calls */
+  partial?: { of: GenPhase; head?: Pick<CasePart1, 'title' | 'patient'>; stages: CaseStage[] }
+  /** ISO time the row is waiting for (a spent daily quota); the resume cron's cap counts from it */
+  quotaResetAt?: string
+  /** quota waits taken (one per case: a second one counts as an ordinary attempt) */
+  quotaWaits?: number
   draft?: CaseJson
   model?: string
   check?: SelfCheck & { repaired?: boolean; skipped?: string }
@@ -119,12 +146,10 @@ export interface CaseStore {
   finalize(owner: string, caseId: string, w: Work, c: CaseJson, sources: Record<string, unknown>): Promise<void>
 }
 
-export type CallJson = <T>(
-  system: string,
-  prompt: string,
-  schema: Record<string, unknown>,
-  opts: { maxTokens: number; deadline: number; effort?: 'low' | 'medium' | 'high' },
-) => Promise<{ value: T; model: string }>
+/** Builds the request for one engine; null = this engine cannot take it (not sent). */
+export type Planner<M> = (t: EngineInfo) => JsonPlan<M> | null
+
+export type CallJson = <T, M>(plan: Planner<M>, opts: { maxTokens: number; deadline: number }) => Promise<{ value: T; model: string; meta: M }>
 
 export interface PipelineDeps {
   store: CaseStore
@@ -136,6 +161,8 @@ export interface PipelineDeps {
   /** ms this worker can still spend before it is reaped */
   remainingWallMs: () => number
   phaseBudgetMs: number
+  /** token budget of the lean engines (Groq); default GROQ_LIMITS */
+  leanLimits?: LeanLimits
   log?: (...args: unknown[]) => void
 }
 
@@ -163,6 +190,10 @@ export const MAX_DEFERS = 6
 export const LEAN_SOURCES = 12
 export const LEAN_CHARS = 1100
 export const LEAN_FIGURES = 20
+/** after a quota reset, start a little later than the reset itself */
+export const QUOTA_SLACK_MS = 2 * 60_000
+/** a 429 wait this long is a daily-quota wait */
+export const QUOTA_WAIT_MIN_MS = 30 * 60_000
 
 // ------------------------------------------------------------------ prompts
 const DIFFICULTY_TEXT: Record<string, string> = {
@@ -256,7 +287,8 @@ ${src}`
 
 // ------------------------------------------------------------------ helpers
 export function errorText(e: unknown): string {
-  return e instanceof LlmError ? `AI (${e.status}): ${e.message}` : String((e as Error)?.message ?? e)
+  // "AI (429, quota)" marks a spent daily quota: the app then holds «ساخت دوباره» until the reset
+  return e instanceof LlmError ? `AI (${e.status}${e.status === 429 && e.extra?.quota ? ', quota' : ''}): ${e.message}` : String((e as Error)?.message ?? e)
 }
 
 /** Provider trouble that waiting can fix: quota/rate limit, outage, timeout. */
@@ -366,9 +398,16 @@ async function advance(ctx: Ctx, phase: Phase, opts?: SetPhaseOpts) {
   return ctx.deps.chain(ctx.caseId, ctx.owner)
 }
 
+/** Full-size plan for the engines with a large budget (Gemini, OpenRouter, OpenAI). */
+function fullPlan<M>(system: string, prompt: string, schema: Record<string, unknown>, maxTokens: number, meta: M): JsonPlan<M> {
+  return { system, prompt, schema, maxTokens, meta }
+}
+
+type GenMeta = { lean: false } | LeanMeta
+
 async function generationPhase(ctx: Ctx, phase: GenPhase | 'fill') {
   const { w, deps, deadline } = ctx
-  const base = genPrompt(w)
+  const limits = deps.leanLimits ?? GROQ_LIMITS
   const retry = w.errs.length ? `\n\nYOUR PREVIOUS OUTPUT WAS REJECTED. Fix ALL of these problems and return this part again:\n- ${w.errs.join('\n- ')}` : ''
   const origin: GenPhase = phase === 'fill' ? (w.fill?.of ?? 'generate') : phase
   if (phase === 'fill' && !w.fill) {
@@ -377,45 +416,105 @@ async function generationPhase(ctx: Ctx, phase: GenPhase | 'fill') {
   }
   w.attempt = (w.attempt ?? 0) + 1
 
-  let raw: unknown
-  try {
-    if (phase === 'generate') {
-      const task = `\n\nWRITE PART 1 OF 2. Return ONLY the title, the patient, and the stages for ${PART1_KEYS.join(', ')} (in that order) — nothing else. The remaining stages, the diagnosis and the management plan are written in a second pass, so do not reveal or decide them here beyond what these four stages legitimately contain.`
-      const r = await deps.callJson<CasePart1>(GEN_SYSTEM, `${base}${task}${retry}${contractReminder(PART1_KEYS, w)}`, CASE_PART1_SCHEMA, {
-        maxTokens: 13000,
-        deadline,
-        effort: 'medium',
-      })
-      w.model = r.model
-      raw = r.value
-    } else if (phase === 'generate2') {
-      const task = `\n\nWRITE PART 2 OF 2. The first half of this case is already written and is given below; keep every detail of it consistent (same patient, same numbers) and do NOT repeat it. Return ONLY: stages for ${PART2_KEYS.join(', ')} (in that order), plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found.\n\nPART 1 ALREADY WRITTEN:\n${JSON.stringify(w.half)}`
-      const r = await deps.callJson<CasePart2>(GEN_SYSTEM, `${base}${task}${retry}${contractReminder(PART2_KEYS, w, ' Also return final_diagnosis, summary, learning_points (each cited), mnemonic {text, explanation}, doses[] and not_found[].')}`, CASE_PART2_SCHEMA, {
-        maxTokens: 13000,
-        deadline,
-        effort: 'medium',
-      })
-      w.model = r.model
-      raw = r.value
-    } else {
-      const f = w.fill!
-      const sofar = origin === 'generate2' ? { ...(w.half ?? {}), ...f.partial, stages: [...(w.half?.stages ?? []), ...(f.partial.stages ?? [])] } : f.partial
+  // stages of this half already written by earlier lean calls
+  const part = phase !== 'fill' && w.partial?.of === origin ? w.partial : undefined
+  if (phase !== 'fill' && w.partial && w.partial.of !== origin) w.partial = undefined
+  const allKeys = origin === 'generate' ? PART1_KEYS : PART2_KEYS
+  const remaining = allKeys.filter((k) => !part?.stages.some((s) => s.key === k))
+  const needHead = origin === 'generate' && !part?.head
+
+  let base: string | null = null
+  const fullBase = () => (base ??= genPrompt(w))
+  let plan: Planner<GenMeta>
+  let maxTokens: number
+
+  if (phase === 'fill') {
+    const f = w.fill!
+    const sofar = origin === 'generate2' ? { ...(w.half ?? {}), ...f.partial, stages: [...(w.half?.stages ?? []), ...(f.partial.stages ?? [])] } : f.partial
+    maxTokens = 5000
+    plan = (t) => {
+      if (isLeanEngine(t)) {
+        const head = (sofar as CasePart1).patient ? (sofar as CasePart1) : w.half
+        return leanPlan(t, { w, keys: [...f.missing], head: false, tail: false, soFar: compactSoFar(head, sofar.stages ?? []), cited: citedSoFar(sofar), errs: [], wantOutput: maxTokens, schema: fillSchema(f.missing) }, limits)
+      }
       const task = `\n\nTHE CASE SO FAR (already written — keep every detail consistent, do not rewrite it):\n${JSON.stringify(sofar)}\n\nWRITE ONLY THE MISSING STAGE${f.missing.length > 1 ? 'S' : ''}: ${f.missing.join(', ')}. Return {"stages": [...]} with exactly ${f.missing.length} item${f.missing.length > 1 ? 's' : ''}, nothing else.`
-      const r = await deps.callJson<{ stages: CaseStage[] }>(GEN_SYSTEM, `${base}${task}${contractReminder(f.missing, w)}`, fillSchema(f.missing), {
-        maxTokens: 5000,
-        deadline,
-        effort: 'medium',
-      })
-      const filled = normalizeStages(r.value?.stages, f.missing).stages
-      raw = { ...f.partial, stages: [...(f.partial.stages ?? []), ...filled] }
+      return fullPlan(GEN_SYSTEM, `${fullBase()}${task}${contractReminder(f.missing, w)}`, fillSchema(f.missing), maxTokens, { lean: false })
     }
+  } else {
+    maxTokens = 13000
+    const tailNote = ' Also return final_diagnosis, summary, learning_points (each cited), mnemonic {text, explanation}, doses[] and not_found[].'
+    plan = (t) => {
+      if (isLeanEngine(t)) {
+        const keys = nextChunk(origin, remaining)
+        const tail = origin === 'generate2' && keys.includes('management')
+        const head = needHead && keys[0] === remaining[0]
+        const soFarHead = part?.head ?? w.half
+        const soFarStages = [...(origin === 'generate2' ? (w.half?.stages ?? []) : []), ...(part?.stages ?? [])]
+        return leanPlan(
+          t,
+          { w, keys, head, tail, soFar: compactSoFar(soFarHead, soFarStages), cited: citedSoFar(w.half, part?.stages), errs: w.errs, wantOutput: maxTokens, schema: partSchema(keys, head, tail) },
+          limits,
+        )
+      }
+      if (part) {
+        // a lean engine wrote the first stages of this half; finish it in one call
+        const sofar = origin === 'generate2' ? { ...(w.half ?? {}), stages: [...(w.half?.stages ?? []), ...part.stages] } : { ...(part.head ?? {}), stages: part.stages }
+        const task = `\n\nTHE CASE SO FAR (already written — keep every detail consistent, do not rewrite it):\n${JSON.stringify(sofar)}\n\nWRITE ONLY THESE STAGES: ${remaining.join(', ')} (in that order)${needHead ? ', plus the title and the patient' : ''}${origin === 'generate2' ? ', plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found' : ''}.`
+        return fullPlan(GEN_SYSTEM, `${fullBase()}${task}${retry}${contractReminder(remaining, w, origin === 'generate2' ? tailNote : '')}`, partSchema(remaining, needHead, origin === 'generate2'), maxTokens, { lean: false })
+      }
+      if (origin === 'generate') {
+        const task = `\n\nWRITE PART 1 OF 2. Return ONLY the title, the patient, and the stages for ${PART1_KEYS.join(', ')} (in that order) — nothing else. The remaining stages, the diagnosis and the management plan are written in a second pass, so do not reveal or decide them here beyond what these four stages legitimately contain.`
+        return fullPlan(GEN_SYSTEM, `${fullBase()}${task}${retry}${contractReminder(PART1_KEYS, w)}`, CASE_PART1_SCHEMA, maxTokens, { lean: false })
+      }
+      const task = `\n\nWRITE PART 2 OF 2. The first half of this case is already written and is given below; keep every detail of it consistent (same patient, same numbers) and do NOT repeat it. Return ONLY: stages for ${PART2_KEYS.join(', ')} (in that order), plus final_diagnosis, summary, learning_points, mnemonic, doses and not_found.\n\nPART 1 ALREADY WRITTEN:\n${JSON.stringify(w.half)}`
+      return fullPlan(GEN_SYSTEM, `${fullBase()}${task}${retry}${contractReminder(PART2_KEYS, w, tailNote)}`, CASE_PART2_SCHEMA, maxTokens, { lean: false })
+    }
+  }
+
+  let r: { value: unknown; model: string; meta: GenMeta }
+  try {
+    r = await deps.callJson<unknown, GenMeta>(plan, { maxTokens, deadline })
   } catch (e) {
     if (isTransient(e)) return deferAfterProviderError(ctx, phase, e)
     if (!(e instanceof SyntaxError)) throw e
     return retryOrFail(ctx, origin, ['output was not valid JSON (it was probably cut off — be more concise)'])
   }
+  if (phase !== 'fill') w.model = r.model
 
-  return origin === 'generate' ? acceptPart1(ctx, phase, raw as CasePart1) : acceptPart2(ctx, phase, raw as CasePart2)
+  if (phase === 'fill') {
+    const f = w.fill!
+    const v = r.value as { stages?: CaseStage[] } | null
+    const filled = normalizeStages(v?.stages, f.missing).stages
+    const raw = { ...f.partial, stages: [...(f.partial.stages ?? []), ...filled] }
+    return origin === 'generate' ? acceptPart1(ctx, phase, raw as CasePart1) : acceptPart2(ctx, phase, raw as CasePart2)
+  }
+
+  const v = (r.value ?? {}) as Partial<CasePart1> & Partial<CasePart2>
+  if (!r.meta.lean && !part) {
+    // the usual path: a whole half in one call
+    return origin === 'generate' ? acceptPart1(ctx, phase, v as CasePart1) : acceptPart2(ctx, phase, v as CasePart2)
+  }
+
+  // A chunk (lean engine), or the rest of a half begun by one: add what came back.
+  const asked = r.meta.lean ? r.meta.keys : remaining
+  const got = normalizeStages(v.stages, asked).stages
+  const head = part?.head ?? (v.title && v.patient ? { title: v.title, patient: v.patient } : undefined)
+  const stages = [...(part?.stages ?? []), ...got]
+  const left = allKeys.filter((k) => !stages.some((s) => s.key === k))
+  ctx.log(r.meta.lean ? 'lean chunk' : 'rest of half', origin, `asked ${asked.join(',')}`, `got ${got.map((s) => s.key).join(',') || 'none'}`, left.length ? `left ${left.join(',')}` : 'half complete')
+
+  if (!left.length || !r.meta.lean) {
+    // complete (or a full-size engine answered the rest): validate as usual
+    w.partial = undefined
+    return origin === 'generate' ? acceptPart1(ctx, phase, { ...(head ?? {}), stages } as CasePart1) : acceptPart2(ctx, phase, { ...v, stages } as CasePart2)
+  }
+  if (!got.length) return retryOrFail(ctx, origin, [`returned none of the requested stages (${asked.join(', ')})`])
+  // progress: keep it, and give the engine's per-minute window time to empty
+  w.partial = { of: origin, head, stages }
+  w.attempt = 0
+  w.errs = []
+  // note: null — this wait is pacing, not a provider error (the app keeps showing «در حال ساخت»)
+  return advance(ctx, origin, { nextAttemptAt: deps.now() + LEAN_SPACING_MS, note: null })
 }
 
 /** Structural repair, then validation, of a first half. */
@@ -474,6 +573,8 @@ async function retryOrFail(ctx: Ctx, origin: GenPhase, errs: string[]) {
   if (w.attempt >= MAX_ATTEMPTS) throw new Error(`${origin} failed validation ${w.attempt} times: ${errs.slice(0, 6).join(' | ')}`)
   w.errs = errs
   w.fill = undefined
+  // a rejected merged half is rewritten from scratch, chunks included
+  if (w.partial?.of === origin && errs.some((e) => !e.startsWith('returned none'))) w.partial = undefined
   // A merged-case fault that lives in the first half (its title or its four
   // stages) cannot be fixed by rewriting the second half, so go back a pass.
   if (origin === 'generate2' && errs.some((e) => e.startsWith('title') || /^stages\[[0-3]\]/.test(e))) {
@@ -490,10 +591,26 @@ async function deferAfterProviderError(ctx: Ctx, phase: Phase, e: unknown) {
   if (w.attempt >= MAX_ATTEMPTS) throw new Error(`${msg} (پس از ${MAX_ATTEMPTS} تلاش)`)
   // a timeout means the prompt was too big for the time a worker has
   if (e instanceof LlmError && e.status === 504) leanify(w)
-  const wait = backoffMs(w.attempt)
+  let wait = backoffMs(w.attempt)
+  const now = deps.now()
+  if (e instanceof LlmError && e.status === 429) {
+    // Every engine is limited. Retrying 1/5/15 minutes later only burns
+    // requests against a spent quota: wait until the first engine is back
+    // (Gemini's daily quota: midnight Pacific).
+    const backAt = e.extra?.retryAt ?? (e.extra?.quota ? nextPacificMidnight(now) : null)
+    if (backAt && backAt - now > wait) {
+      wait = backAt - now + QUOTA_SLACK_MS
+      if (wait >= QUOTA_WAIT_MIN_MS && (w.quotaWaits ?? 0) < 1) {
+        // waiting for the reset is not a failed try: the attempt is given back once
+        w.quotaWaits = (w.quotaWaits ?? 0) + 1
+        w.attempt = Math.max(0, w.attempt - 1)
+        w.quotaResetAt = new Date(now + wait).toISOString()
+      }
+    }
+  }
   w.lastError = msg
   ctx.log('provider error on', phase, `attempt ${w.attempt}/${MAX_ATTEMPTS}`, msg, `— retrying in ${Math.round(wait / 60_000)} min`)
-  return advance(ctx, phase, { nextAttemptAt: deps.now() + wait, note: msg })
+  return advance(ctx, phase, { nextAttemptAt: now + wait, note: msg })
 }
 
 function noteCitationRepair(ctx: Ctx, removed: string[]) {
@@ -509,11 +626,9 @@ async function checkPhase(ctx: Ctx) {
   try {
     const cited = new Set(citedIds(JSON.stringify(c)))
     for (const d of c.doses) for (const id of d.source_ids ?? []) cited.add(id)
-    const r = await deps.callJson<SelfCheck>(CHECK_SYSTEM, checkPrompt(c, w.sources.filter((s) => cited.has(s.id)), w.figures), SELF_CHECK_SCHEMA, {
-      maxTokens: 6000,
-      deadline,
-      effort: 'high',
-    })
+    const prompt = checkPrompt(c, w.sources.filter((s) => cited.has(s.id)), w.figures)
+    // the whole case + its sources is far over a lean engine's per-minute budget: not sent there
+    const r = await deps.callJson<SelfCheck, null>((t) => (isLeanEngine(t) ? null : fullPlan(CHECK_SYSTEM, prompt, SELF_CHECK_SCHEMA, 6000, null)), { maxTokens: 6000, deadline })
     w.check = r.value
   } catch (e) {
     // the self-check is a quality pass, not a gate: publish unchecked rather than lose the case
@@ -532,7 +647,7 @@ async function repairPhase(ctx: Ctx) {
   const fixPrompt = `${genPrompt(w)}\n\nHere is a draft case and the examiner's major issues. Return the complete corrected case (same schema), fixing every issue and changing nothing else unnecessarily.\n\nDRAFT:\n${JSON.stringify(c)}\n\nISSUES:\n${major.map((i) => `- ${i.location}: ${i.problem} → ${i.fix}`).join('\n')}${contractReminder(STAGE_KEYS, w)}`
   let final = c
   try {
-    const fixed = await deps.callJson<CaseJson>(GEN_SYSTEM, fixPrompt, CASE_SCHEMA, { maxTokens: 20000, deadline, effort: 'medium' })
+    const fixed = await deps.callJson<CaseJson, null>((t) => (isLeanEngine(t) ? null : fullPlan(GEN_SYSTEM, fixPrompt, CASE_SCHEMA, 20000, null)), { maxTokens: 20000, deadline })
     const v = fixed.value
     const ns = normalizeStages(v?.stages, STAGE_KEYS)
     if (ns.missing.length) {

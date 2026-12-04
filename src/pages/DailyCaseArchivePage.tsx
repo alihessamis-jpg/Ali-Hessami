@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listCaseAttempts, listDailyCases, requestCase } from '../lib/api/dailyCases'
-import { bestScores, caseStreak, CATEGORY_LABEL, DIFFICULTY_LABEL, readableCaseError, splitArchiveCases, statsByCategory, tehranToday } from '../lib/dailyCase'
+import { bestScores, caseStreak, CATEGORY_LABEL, DIFFICULTY_LABEL, quotaBlockedMessage, quotaBlockedUntil, readableCaseError, splitArchiveCases, statsByCategory, tehranToday } from '../lib/dailyCase'
 import { shamsiWeekdayLabel } from '../lib/dailyVerse'
 import { toPersianDigits } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
@@ -26,6 +26,8 @@ export function DailyCaseArchivePage() {
   const today = tehranToday()
   const retryKind: 'daily' | 'manual' =
     recentFailures.some((f) => f.kind === 'daily' && f.caseDate === today) && !cases.some((c) => c.kind === 'daily' && c.caseDate === today) ? 'daily' : 'manual'
+  // the latest failure was the spent daily quota → hold «ساخت دوباره» until the reset
+  const quotaUntil = quotaBlockedUntil(recentFailures[0])
   const [attempts, setAttempts] = useState<CaseAttempt[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -180,9 +182,9 @@ export function DailyCaseArchivePage() {
       {recentFailures.length > 0 && (
         <div className="np-card np-fa dc-arch-fails" role="status">
           <span className="np-small">
-            {toPersianDigits(recentFailures.length)} ساخت ناموفق در دو روز اخیر — {readableCaseError(recentFailures[0].error)}
+            {toPersianDigits(recentFailures.length)} ساخت ناموفق در دو روز اخیر — {quotaUntil ? quotaBlockedMessage(quotaUntil) : readableCaseError(recentFailures[0].error)}
           </span>
-          <button type="button" className="np-btn ghost sm" onClick={() => void newCase(retryKind)} disabled={busy}>
+          <button type="button" className="np-btn ghost sm" onClick={() => void newCase(retryKind)} disabled={busy || !!quotaUntil} title={quotaUntil ? quotaBlockedMessage(quotaUntil) : undefined}>
             {busy ? '…' : 'ساخت دوباره'}
           </button>
         </div>

@@ -151,6 +151,51 @@ export function readableCaseError(raw: string | null | undefined): string {
   return 'ساخت کیس ناموفق بود.'
 }
 
+/**
+ * The case failed because the AI's daily quota was spent. The server marks
+ * that error as "AI (429, quota)"; older rows carry the provider's own text.
+ */
+export function isQuotaError(raw: string | null | undefined): boolean {
+  return /AI \(429, quota\)|exceeded your current quota|quota exceeded|insufficient_quota/i.test(String(raw ?? ''))
+}
+
+/**
+ * Next midnight in Los Angeles after `now` — when Gemini's daily quota resets
+ * (11:30 Tehran in winter, 10:30 in summer). Same as nextPacificMidnight() in
+ * supabase/functions/_shared/ai/quotaReset.ts.
+ */
+export function nextQuotaReset(now = Date.now()): number {
+  const parts = (ms: number) => {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms))
+    const get = (t: string) => Number(p.find((x) => x.type === t)?.value)
+    return { y: get('year'), m: get('month'), d: get('day'), h: get('hour') }
+  }
+  const { y, m, d } = parts(now)
+  const base = Date.UTC(y, m - 1, d + 1)
+  for (const offH of [8, 7]) {
+    const t = base + offH * 3600_000
+    if (parts(t).h === 0 && t > now) return t
+  }
+  return base + 8 * 3600_000
+}
+
+/**
+ * A failed case whose last error was the spent daily quota: until the quota
+ * resets, «ساخت دوباره» would only fail again (and spend what is left), so
+ * the app holds it. Returns the reset time (epoch ms) or null.
+ */
+export function quotaBlockedUntil(c: Pick<DailyCase, 'status' | 'error' | 'phaseAt' | 'createdAt'> | null | undefined, now = Date.now()): number | null {
+  if (!c || c.status !== 'failed' || !isQuotaError(c.error)) return null
+  const failedAt = Date.parse(c.phaseAt ?? c.createdAt)
+  if (!Number.isFinite(failedAt)) return null
+  const reset = nextQuotaReset(failedAt)
+  return reset > now ? reset : null
+}
+
+export function quotaBlockedMessage(resetMs: number): string {
+  return `سهمیهٔ هوش مصنوعی امروز تمام شده؛ حدود ساعت ${tehranClock(new Date(resetMs).toISOString())} به وقت تهران دوباره ساخته می‌شود.`
+}
+
 /** "۱۴:۳۵" in Tehran time, for «تلاش بعدی». */
 export function tehranClock(iso: string): string {
   return new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))

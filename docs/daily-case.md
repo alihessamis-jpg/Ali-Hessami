@@ -60,6 +60,36 @@ The every-minute cron `daily_case_resume_stalled()` restarts a row when its
 worker died). It fails a row that is still generating after **3 h** (daily)
 or **40 min** (extra case).
 
+**Spent daily quota.** A Gemini 429 for a daily quota is project-wide: the
+router cools down *every* Gemini model until midnight Pacific (11:30 Tehran
+in winter, 10:30 in summer) and goes straight to the fallback engines, instead
+of burning one request per Gemini model. When every engine is then limited
+(429), the row waits until the first engine is usable again — for Gemini's
+quota that is the reset (+2 min) — instead of 1/5/15 min; this one wait does
+not use up an attempt, and `work.quotaResetAt` makes the 3 h / 40 min cap
+count from the reset (`daily_case_quota_wait_migration.sql`). The error is
+stored as `AI (429, quota): …`; while it is the last error of a failed case,
+the app disables «ساخت دوباره» and says when the case will be built again.
+
+**Groq fallback (lean, chunked).** Groq's `on_demand` tier allows 8 000
+tokens per minute and counts the request's `max_tokens` too, so the full
+prompt (8–14 k tokens) always failed with 413. A Groq call now gets a lean
+prompt (≤ ~6 000 estimated input tokens: up to 6 shortened passages, cited
+ones first, drug monographs only for management; a compact instruction
+block; a one-line JSON shape instead of the schema) and writes only one
+chunk: presentation+exam, labs+imaging, workup+diagnosis, management+closing
+fields. Chunks are kept in `work.partial` and the next one runs 60 s later
+(TPM window). If Gemini is back in between, it finishes the half in one
+call. The self-check and repair are never sent to Groq (too large); the case
+is then published unchecked. Env: `GROQ_TPM_LIMIT` (default 8000),
+`GROQ_LEAN_INPUT_TOKENS` (default 6000).
+
+**Logs.** Before each engine call: `sending provider=… model=…
+est_input_tokens=… max_out=…`; after it, one summary line per attempt:
+`attempt provider=… model=… in≈… max_out=… → ok in=… out=…` or
+`→ error <status> <kind>` (`(provider-wide)` for a project quota), and
+`→ skipped cooldown` for engines not tried.
+
 Failed rows stay in `daily_cases` as a log; the one-daily-case-per-day index
 ignores them. The UI never shows them as cases: the archive mentions failures
 from the last 2 days in one line, and Today shows a readable error with

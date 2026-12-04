@@ -25,7 +25,7 @@
 // service role and an explicit owner filter.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { callJson, callText, LlmError, PROVIDER } from './llm.ts'
+import { callJson, callJsonPlan, callText, LlmError, PROVIDER } from './llm.ts'
 import { FEEDBACK_SCHEMA, STAGE_KEYS, type CaseJson } from './caseSchema.ts'
 import {
   backoffMs,
@@ -35,10 +35,13 @@ import {
   runPhase,
   type CaseStore,
   type PipelineDeps,
+  type CallJson,
+  type Planner,
   type SourceEntry,
   type Topic,
   type Work,
 } from './pipeline.ts'
+import { GROQ_LIMITS, type LeanLimits } from './leanPrompt.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -53,6 +56,13 @@ const PHASE_BUDGET_MS = Number(Deno.env.get('DAILY_CASE_PHASE_MS') ?? 138_000)
 const WALL_CLOCK_MS = Number(Deno.env.get('DAILY_CASE_WALL_MS') ?? 150_000)
 const WALL_SAFETY_MS = 12_000 // room to persist the row and chain the next phase
 const BOOT_AT = Date.now() // module eval happens once per worker boot
+// Groq's tokens-per-minute cap (on_demand: 8000). Raise for a paid Dev tier.
+const GROQ_TPM = Number(Deno.env.get('GROQ_TPM_LIMIT') ?? GROQ_LIMITS.tpm)
+const LEAN_LIMITS: LeanLimits = {
+  tpm: GROQ_TPM,
+  inputCap: Math.min(Number(Deno.env.get('GROQ_LEAN_INPUT_TOKENS') ?? GROQ_LIMITS.inputCap), GROQ_TPM - GROQ_LIMITS.minOutput),
+  minOutput: GROQ_LIMITS.minOutput,
+}
 
 /** Milliseconds this worker can still safely spend before it is reaped. */
 function remainingWallMs() {
@@ -392,12 +402,14 @@ function supabaseStore(db: SupabaseClient): CaseStore {
 function pipelineDeps(db: SupabaseClient): PipelineDeps {
   return {
     store: supabaseStore(db),
-    callJson: (system, prompt, schema, opts) => callJson(system, prompt, schema, opts),
+    // T only appears in the result, so TS cannot unify the two generic signatures by itself
+    callJson: ((plan: Planner<unknown>, opts: { maxTokens: number; deadline: number }) => callJsonPlan(plan, opts)) as CallJson,
     chain: chainSafely,
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     remainingWallMs,
     phaseBudgetMs: PHASE_BUDGET_MS,
+    leanLimits: LEAN_LIMITS,
     log: (...a) => console.log('[daily-case]', ...a),
   }
 }

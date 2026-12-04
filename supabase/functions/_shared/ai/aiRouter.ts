@@ -148,7 +148,14 @@ export interface Attempt {
   kind?: string
 }
 
-export type RouteFailure = { ok: false; code: FailureCode; message: string; attempts: Attempt[] }
+export type RouteFailure = {
+  ok: false
+  code: FailureCode
+  message: string
+  attempts: Attempt[]
+  /** set when EVERY eligible target is cooling down: ms until the first one is usable again */
+  retryInMs?: number
+}
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -200,10 +207,16 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
   let minCooldown = Infinity
   let started = false
   let previousLimited = false
+  // providers whose project-wide quota is spent: their other models are not tried
+  const blocked = new Set<ProviderId>()
 
   try {
     for (const [ti, t] of eligible.entries()) {
       const key = targetKey(t)
+      if (blocked.has(t.provider)) {
+        attempts.push({ provider: t.provider, model: t.model, outcome: 'skipped', kind: 'cooldown' })
+        continue
+      }
       // when the next target is another model of the same provider, moving on IS the retry
       const nextSameProvider = eligible[ti + 1]?.provider === t.provider
       if (used >= cfg.maxAttempts || now() >= deadline) break
@@ -258,7 +271,14 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
             continue
           }
           if (shouldFallback(e)) {
-            await deps.health.cooldown(key, cooldownMs(e), e.kind)
+            if (e.scope === 'provider') {
+              // the whole provider is out (e.g. Gemini's project-wide daily quota):
+              // cool down all its models and go straight to the next provider
+              blocked.add(t.provider)
+              const same = eligible.filter((x) => x.provider === t.provider).map(targetKey)
+              await Promise.all(same.map((k) => deps.health.cooldown(k, cooldownMs(e), e.kind)))
+              log('provider-wide limit — skipping its other models', { provider: t.provider, kind: e.kind, cooldownMin: Math.round(cooldownMs(e) / 60_000) })
+            } else await deps.health.cooldown(key, cooldownMs(e), e.kind)
             previousLimited = e.kind === 'rate_limit' || e.kind === 'quota'
             break // next target
           }
@@ -279,11 +299,15 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
     return { ok: false, code, message: failureMessage(code, undefined, c.mode), attempts }
   }
   const allSkipped = attempts.length > 0 && attempts.every((a) => a.outcome === 'skipped' && a.kind === 'cooldown')
+  // every target is now cooling down → the caller can wait exactly that long
+  const left = eligible.map((t) => deps.health.remaining(targetKey(t)))
+  const retryInMs = left.length && left.every((ms) => ms > 0) ? Math.min(...left) : undefined
   return {
     ok: false,
     code: 'all_failed',
     message: failureMessage('all_failed', undefined, c.mode, allSkipped && Number.isFinite(minCooldown) ? minCooldown / 1000 : undefined),
     attempts,
+    ...(retryInMs != null ? { retryInMs } : {}),
   }
 }
 

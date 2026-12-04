@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caseScore, caseStreak, readableCaseError, splitArchiveCases, stagePoints, statsByCategory, tehranToday } from './dailyCase'
+import { caseScore, caseStreak, isQuotaError, nextQuotaReset, quotaBlockedMessage, quotaBlockedUntil, readableCaseError, splitArchiveCases, stagePoints, statsByCategory, tehranToday } from './dailyCase'
 import type { CaseAttempt, DailyCase, StageResponse } from '../types/dailyCase'
 
 const resp = (score: number, hints = 0, skipped = false): StageResponse => ({
@@ -83,5 +83,29 @@ describe('generation failures in the UI', () => {
     expect(readableCaseError('AI (504): همهٔ موتورهای هوش مصنوعی مجاز موقتاً در دسترس نیستند')).toContain('موقتاً در دسترس نبودند')
     expect(readableCaseError('AI (429): quota')).toContain('سهمیه')
     expect(readableCaseError(null)).toBe('ساخت کیس ناموفق بود.')
+  })
+})
+
+describe('quota-blocked rebuild', () => {
+  const failed = (error: string, at: string) => ({ status: 'failed' as const, error, phaseAt: at, createdAt: at })
+
+  it('the quota resets at midnight Pacific: 11:30 Tehran in winter, 10:30 in summer', () => {
+    expect(new Date(nextQuotaReset(Date.parse('2026-12-03T02:00:00Z'))).toISOString()).toBe('2026-12-03T08:00:00.000Z')
+    expect(new Date(nextQuotaReset(Date.parse('2026-06-15T09:00:00Z'))).toISOString()).toBe('2026-06-16T07:00:00.000Z')
+  })
+
+  it('holds «ساخت دوباره» after a quota failure until the reset, with the Tehran time', () => {
+    const c = failed('AI (429, quota): همهٔ موتورهای مجاز موقتاً محدود شده‌اند (پس از 4 تلاش)', '2026-12-03T00:40:00Z')
+    const until = quotaBlockedUntil(c, Date.parse('2026-12-03T05:00:00Z'))
+    expect(until).toBe(Date.parse('2026-12-03T08:00:00Z'))
+    expect(quotaBlockedMessage(until!)).toBe('سهمیهٔ هوش مصنوعی امروز تمام شده؛ حدود ساعت ۱۱:۳۰ به وقت تهران دوباره ساخته می‌شود.')
+    // after the reset the button is back
+    expect(quotaBlockedUntil(c, Date.parse('2026-12-03T08:01:00Z'))).toBeNull()
+  })
+
+  it('other failures never hold the button', () => {
+    expect(quotaBlockedUntil(failed('AI (504): timed out', '2026-12-03T00:40:00Z'), Date.parse('2026-12-03T01:00:00Z'))).toBeNull()
+    expect(quotaBlockedUntil(failed('AI (429): rate limited', '2026-12-03T00:40:00Z'), Date.parse('2026-12-03T01:00:00Z'))).toBeNull()
+    expect(isQuotaError('{"message":"You exceeded your current quota"}')).toBe(true)
   })
 })

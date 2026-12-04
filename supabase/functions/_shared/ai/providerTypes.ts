@@ -92,6 +92,12 @@ export interface JsonRequest {
   system?: string
   /** per-call timeout; non-streaming calls only return once the whole answer is ready */
   timeoutMs?: number
+  /**
+   * Short description of the expected JSON, sent INSTEAD of the full JSON
+   * schema by providers that only take the schema as prompt text (Groq json
+   * object mode). Native-schema providers ignore it.
+   */
+  schemaHint?: string
 }
 export interface TextRequest {
   prompt: string
