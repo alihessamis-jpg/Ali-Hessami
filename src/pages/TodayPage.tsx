@@ -15,6 +15,7 @@ import { ensureTodayVerse, listDailyVerses, updateDailyVerseSrs } from '../lib/a
 import { localIsoDate, verseForDate } from '../lib/dailyVerse'
 import { DailyVerseCard } from '../components/DailyVerseCard'
 import { DailyCaseCard } from '../components/dailyCase/DailyCaseCard'
+import { StudyPlanCard } from '../components/StudyPlanCard'
 import { describeError, tagPromise } from '../lib/debugError'
 import { scheduleReview } from '../lib/srs'
 import { toPersianDigits, toShamsi } from '../lib/shamsi'
@@ -214,7 +215,7 @@ export function TodayPage() {
         setReadingItems(readingRows)
         setAcademyCards(cardRows)
         setLibraryCards(libraryCardRows)
-        const todayStr = new Date().toISOString().slice(0, 10)
+        const todayStr = localIsoDate()
         setTodayPages(log.find((l) => l.logDate === todayStr)?.pagesRead ?? 0)
         setPagesGoal(settings.readingDailyGoal)
         setDailyNewCardLimit(settings.dailyNewCardLimit)
@@ -386,6 +387,8 @@ export function TodayPage() {
       </section>
 
       {error && <p className="form-error">{error}</p>}
+
+      <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} />
 
       {shownVerse && (
         <DailyVerseCard

@@ -1,5 +1,6 @@
 import { supabase } from '../supabaseClient'
 import { getAuthUser } from './authUser'
+import { localIsoDate } from '../dailyVerse'
 import bookContents from '../../data/bookContents.json'
 import { parseChapterNoteForImport } from '../chapterImport'
 import type { ClinicalSummary } from '../clinicalSummary'
@@ -947,7 +948,9 @@ async function ensureLibraryBookSeededUncached(): Promise<{ book: LibraryBook; c
 export async function logPagesRead(pages: number): Promise<void> {
   if (pages <= 0) return
   const userId = await currentUserId()
-  const today = new Date().toISOString().slice(0, 10)
+  // local calendar day, so late-night reading counts toward the right day of
+  // the study plan (Today page) instead of the UTC date
+  const today = localIsoDate()
   const { data: existing } = await supabase
     .from('library_reading_log')
     .select('pages_read')
