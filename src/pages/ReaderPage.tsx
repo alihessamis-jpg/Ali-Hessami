@@ -487,7 +487,10 @@ export function ReaderPage() {
   // into the next one (or reaches the end of the article, for the last
   // section) -- not merely because the chapter was imported or opened.
   useEffect(() => {
-    if (sections.length === 0) return
+    // the note's headings only exist once the "Loading…" screen is gone --
+    // without `loading` in the deps this ran too early, found no headings and
+    // never re-ran, so reading never counted toward today's pages
+    if (loading || sections.length === 0) return
     const headingEls = sections
       .map((s) => document.getElementById(s.anchor))
       .filter((el): el is HTMLElement => el !== null)
@@ -523,7 +526,7 @@ export function ReaderPage() {
       headingObserver.disconnect()
       bottomObserver?.disconnect()
     }
-  }, [sections, chapter?.id])
+  }, [sections, chapter?.id, loading])
 
   // Persist the furthest section reached as reading_pct/last_section --
   // never regresses, and logs the equivalent page count toward the daily
@@ -537,7 +540,19 @@ export function ReaderPage() {
     const lastSection = sections[furthestSectionIndex].number
     const promotesToReading = activeStatus === 'unread'
 
+    // pages for a progress step, rounded cumulatively so many small sections
+    // still add up (rounding each step alone could log 0 every time)
+    const pagesAt = (p: number, total: number) => Math.round((p / 100) * total)
+    const logDelta = (deltaPages: number) => {
+      if (deltaPages > 0)
+        return logPagesRead(deltaPages).then(() => setTodayPages((n) => (n === null ? n : n + deltaPages)))
+    }
+
     if (selectedPart) {
+      const prevPct = selectedPart.readingPct
+      // a part has no page count of its own: share the chapter's pages evenly
+      const partPages = chapter.pages && parts.length ? chapter.pages / parts.length : 0
+      const partDelta = partPages ? pagesAt(pct, partPages) - pagesAt(prevPct, partPages) : 0
       updateLibraryChapterPart(selectedPart.id, {
         readingPct: pct,
         lastSection,
@@ -545,6 +560,7 @@ export function ReaderPage() {
       })
         .then((updated) => {
           setParts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+          return logDelta(partDelta)
         })
         .catch(() => {
           // best-effort — reading progress isn't critical path
@@ -552,7 +568,7 @@ export function ReaderPage() {
       return
     }
 
-    const deltaPages = chapter.pages ? Math.round(((pct - chapter.readingPct) / 100) * chapter.pages) : 0
+    const deltaPages = chapter.pages ? pagesAt(pct, chapter.pages) - pagesAt(chapter.readingPct, chapter.pages) : 0
     updateLibraryChapter(chapter.id, {
       readingPct: pct,
       lastSection,
@@ -560,8 +576,7 @@ export function ReaderPage() {
     })
       .then((updated) => {
         setChapter(updated)
-        if (deltaPages > 0)
-          return logPagesRead(deltaPages).then(() => setTodayPages((n) => (n === null ? n : n + deltaPages)))
+        return logDelta(deltaPages)
       })
       .catch(() => {
         // best-effort — reading progress isn't critical path
