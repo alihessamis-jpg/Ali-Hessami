@@ -30,6 +30,7 @@ interface PatientRow {
   chief_complaint: string | null
   hpi: string | null
   key_points: string | null
+  teaching_summary: string | null
   family_hx: string | null
   pmh: string | null
   med_hx: string | null
@@ -83,6 +84,7 @@ function toDomain(row: PatientRow): Patient {
     chiefComplaint: row.chief_complaint,
     hpi: row.hpi,
     keyPoints: row.key_points,
+    teachingSummary: row.teaching_summary,
     familyHx: row.family_hx,
     pmh: row.pmh,
     medHx: row.med_hx,
@@ -136,6 +138,7 @@ function toRow(patient: Partial<Patient>): Partial<Omit<PatientRow, 'id'>> {
     chief_complaint: patient.chiefComplaint,
     hpi: patient.hpi,
     key_points: patient.keyPoints,
+    teaching_summary: patient.teachingSummary,
     family_hx: patient.familyHx,
     pmh: patient.pmh,
     med_hx: patient.medHx,
