@@ -35,6 +35,8 @@ export interface Patient {
   chiefComplaint?: string | null
   hpi?: string | null
   keyPoints?: string | null
+  // Markdown case summary / teaching box (overview top card)
+  teachingSummary?: string | null
   familyHx?: string | null
   pmh?: string | null
   medHx?: string | null

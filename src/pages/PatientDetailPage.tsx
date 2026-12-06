@@ -246,7 +246,12 @@ export function PatientDetailPage() {
   const sexLower = (patient.sex ?? '').trim().toLowerCase()
   const sexTone = sexLower.startsWith('f') ? 'f' : sexLower.startsWith('m') ? 'm' : ''
 
-  const latestGrowth = growthEntries.length > 0 ? growthEntries[growthEntries.length - 1] : null
+  // Each vital card shows its own most recent value — a BP-only entry
+  // shouldn't blank out the weight/height recorded the day before.
+  const latestWith = (has: (g: GrowthEntry) => boolean) => [...growthEntries].reverse().find(has) ?? null
+  const latestWeight = latestWith((g) => g.weightKg != null)
+  const latestHeight = latestWith((g) => g.heightCm != null)
+  const latestBp = latestWith((g) => g.bpSystolic != null && g.bpDiastolic != null)
   const crEntries = labEntries.filter((e) => e.test === 'Creatinine' && e.value != null).sort((a, b) => a.date.localeCompare(b.date))
   const latestCr = crEntries.length > 0 ? crEntries[crEntries.length - 1] : null
   const latestEGFR = latestCr && patient.height ? schwartzEGFR(patient.height, latestCr.value as number) : null
@@ -355,25 +360,25 @@ export function PatientDetailPage() {
         {[
           {
             label: 'Weight',
-            value: latestGrowth?.weightKg != null ? `${latestGrowth.weightKg}` : null,
+            value: latestWeight ? `${latestWeight.weightKg}` : null,
             unit: 'kg',
-            date: latestGrowth?.weightKg != null ? latestGrowth.date : null,
+            date: latestWeight?.date ?? null,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },
           {
             label: 'Height / length',
-            value: latestGrowth?.heightCm != null ? `${latestGrowth.heightCm}` : null,
+            value: latestHeight ? `${latestHeight.heightCm}` : null,
             unit: 'cm',
-            date: latestGrowth?.heightCm != null ? latestGrowth.date : null,
+            date: latestHeight?.date ?? null,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },
           {
             label: 'Blood pressure',
-            value: latestGrowth?.bpSystolic != null && latestGrowth.bpDiastolic != null ? `${latestGrowth.bpSystolic}/${latestGrowth.bpDiastolic}` : null,
+            value: latestBp ? `${latestBp.bpSystolic}/${latestBp.bpDiastolic}` : null,
             unit: 'mmHg',
-            date: latestGrowth?.bpSystolic != null ? latestGrowth.date : null,
+            date: latestBp?.date ?? null,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },

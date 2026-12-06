@@ -4,7 +4,8 @@ import { listProgressNotes } from '../../lib/api/notes'
 import { listImagingEntries } from '../../lib/api/imaging'
 import { listPatientDocuments } from '../../lib/api/patientDocuments'
 import { listRemindersForPatient } from '../../lib/api/reminders'
-import { listFollowUpItems } from '../../lib/api/followUps'
+import { listFollowUpItems, setFollowUpResolved } from '../../lib/api/followUps'
+import { MarkdownSection } from '../MarkdownSection'
 import { listVaccinations } from '../../lib/api/vaccinations'
 import { listUrineOutputEntries } from '../../lib/api/urineOutput'
 import { DEFAULT_USER_SETTINGS, getUserSettings } from '../../lib/api/settings'
@@ -111,6 +112,20 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
   const [imagingUrls, setImagingUrls] = useState<Record<string, string>>({})
   const [documentUrls, setDocumentUrls] = useState<Record<string, string>>({})
   const [expandedAlertIds, setExpandedAlertIds] = useState<Set<string>>(new Set())
+
+  const [summaryOpen, setSummaryOpen] = useState(true)
+
+  async function toggleFollowUp(item: FollowUpItem) {
+    const resolved = !item.resolved
+    const resolvedDate = resolved ? new Date().toISOString().slice(0, 10) : null
+    setFollowUpItems((prev) => prev.map((f) => (f.id === item.id ? { ...f, resolved, resolvedDate } : f)))
+    try {
+      await setFollowUpResolved(item.id, resolved)
+    } catch (err) {
+      setFollowUpItems((prev) => prev.map((f) => (f.id === item.id ? item : f)))
+      setError(err instanceof Error ? err.message : 'Failed to update')
+    }
+  }
 
   function toggleAlertExpanded(id: string) {
     setExpandedAlertIds((prev) => {
@@ -241,8 +256,80 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
   const emptySections = sections.filter((s) => s.empty)
   const ageYears = patient.age ?? null
 
+  const checklist = [...followUpItems].sort(
+    (a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt)
+  )
+  const doneCount = followUpItems.filter((f) => f.resolved).length
+
   return (
     <div className="np-grid2">
+      {patient.teachingSummary?.trim() && (
+        <section className="np-card np-fade pc-wide" style={{ animationDelay: '.1s' }}>
+          <div className="np-head">
+            <h2>جمع‌بندی بیمار و نکات آموزشی</h2>
+            <button type="button" className="link-button" onClick={() => setSummaryOpen((o) => !o)}>
+              {summaryOpen ? 'بستن' : 'نمایش'}
+            </button>
+          </div>
+          {summaryOpen && <MarkdownSection text={patient.teachingSummary} sectionKey={`patient-summary-${patientId}`} />}
+        </section>
+      )}
+
+      {checklist.length > 0 && (
+        <section className="np-card np-fade pc-wide" style={{ animationDelay: '.12s' }} dir="rtl">
+          <div className="np-head">
+            <h2>کارهای لازم</h2>
+            <span className="np-small">
+              {doneCount} از {checklist.length} انجام شد
+            </span>
+          </div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+            {checklist.map((item) => (
+              <li key={item.id}>
+                <label
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    alignItems: 'flex-start',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background: item.resolved ? '#E9F7EF' : '#F4F6FA',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.resolved}
+                    onChange={() => void toggleFollowUp(item)}
+                    style={{ width: 22, height: 22, marginTop: 2, flexShrink: 0, accentColor: '#17663A' }}
+                  />
+                  <span style={{ display: 'grid', gap: 2 }}>
+                    <span
+                      dir="auto"
+                      style={{
+                        fontWeight: 600,
+                        textDecoration: item.resolved ? 'line-through' : undefined,
+                        color: item.resolved ? '#5B6B80' : undefined,
+                      }}
+                    >
+                      {item.description}
+                    </span>
+                    {item.notes && (
+                      <span className="np-small" dir="auto">
+                        {item.notes}
+                      </span>
+                    )}
+                    {item.resolved && item.resolvedDate && (
+                      <span className="np-small">✓ {toShamsi(item.resolvedDate)}</span>
+                    )}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="np-card np-fade" style={{ animationDelay: '.14s' }}>
         <h2>Alerts &amp; follow-ups</h2>
         {alerts.length === 0 ? (
@@ -450,10 +537,25 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                   {img.date && patient.doa && img.date < patient.doa && <span className="patient-meta"> (prior to this admission)</span>}
                   {img.impression && <p className="patient-meta">{img.impression}</p>}
                 </div>
-                {imagingUrls[img.id] && (
+                {imagingUrls[img.id] && img.storagePath && !isImagePath(img.storagePath) && (
                   <a href={imagingUrls[img.id]} target="_blank" rel="noreferrer" className="study-link">
                     Open
                   </a>
+                )}
+                {imagingUrls[img.id] && img.storagePath && isImagePath(img.storagePath) && (
+                  <a href={imagingUrls[img.id]} target="_blank" rel="noreferrer" style={{ flexBasis: '100%' }}>
+                    <img
+                      src={imagingUrls[img.id]}
+                      alt={img.category ?? 'Imaging'}
+                      loading="lazy"
+                      style={{ display: 'block', width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 12, background: '#000', marginTop: 8 }}
+                    />
+                  </a>
+                )}
+                {!img.storagePath && onNavigate && (
+                  <button type="button" className="link-button" onClick={() => onNavigate('imaging')}>
+                    + عکس
+                  </button>
                 )}
               </li>
             ))}
