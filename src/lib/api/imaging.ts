@@ -57,3 +57,10 @@ export async function deleteImagingEntry(id: string): Promise<void> {
   const { error } = await supabase.from('imaging_entries').delete().eq('id', id)
   if (error) throw error
 }
+
+// Attach (or replace) the file of an existing entry — e.g. entries recorded
+// from a report first, with the image photographed and added later.
+export async function setImagingStoragePath(id: string, storagePath: string): Promise<void> {
+  const { error } = await supabase.from('imaging_entries').update({ storage_path: storagePath }).eq('id', id)
+  if (error) throw error
+}

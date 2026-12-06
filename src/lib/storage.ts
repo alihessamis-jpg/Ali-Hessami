@@ -30,7 +30,43 @@ export async function getStorageUsageBytes(userId: string): Promise<number> {
   return sizes.reduce((sum, size) => sum + size, 0)
 }
 
-export async function uploadImagingFile(userId: string, file: File): Promise<string> {
+
+// Phone photos of sonography/X-ray screens and kardex pages are often 5–7 MB.
+// Before upload, scale them to at most MAX_IMAGE_EDGE px on the long side and
+// re-encode as JPEG — still sharp enough to read text and anatomy, usually
+// 90%+ smaller. PDFs and anything the browser cannot decode upload unchanged,
+// and the original is kept if re-encoding would not make it smaller.
+const MAX_IMAGE_EDGE = 2000
+const JPEG_QUALITY = 0.85
+const COMPRESS_MIN_BYTES = 300 * 1024
+
+export async function compressImageFile(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < COMPRESS_MIN_BYTES) return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height))
+    const width = Math.round(bitmap.width * scale)
+    const height = Math.round(bitmap.height * scale)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, width, height)
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
+    if (!blob || blob.size >= file.size) return file
+    const base = file.name.replace(/\.[^.]+$/, '') || 'image'
+    return new File([blob], `${base}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified })
+  } catch {
+    return file
+  }
+}
+
+export async function uploadImagingFile(userId: string, original: File): Promise<string> {
+  const file = await compressImageFile(original)
   const ext = file.name.split('.').pop()
   const path = `${userId}/${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
   const { error } = await supabase.storage.from(IMAGING_BUCKET).upload(path, file)
@@ -48,7 +84,8 @@ export async function getImagingSignedUrl(path: string): Promise<string> {
 
 // Reuses the same bucket/RLS policy as imaging (both are userId-prefixed
 // object keys), just under a separate path segment.
-export async function uploadPatientDocumentFile(userId: string, patientId: string, file: File): Promise<string> {
+export async function uploadPatientDocumentFile(userId: string, patientId: string, original: File): Promise<string> {
+  const file = await compressImageFile(original)
   const ext = file.name.split('.').pop()
   const path = `${userId}/patient-docs/${patientId}-${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
   const { error } = await supabase.storage.from(IMAGING_BUCKET).upload(path, file)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { addImagingEntry, deleteImagingEntry, listImagingEntries } from '../../lib/api/imaging'
+import { addImagingEntry, deleteImagingEntry, listImagingEntries, setImagingStoragePath } from '../../lib/api/imaging'
 import { getImagingSignedUrl, uploadImagingFile } from '../../lib/storage'
 import { toShamsi } from '../../lib/shamsi'
 import { useAuth } from '../../context/AuthContext'
@@ -30,6 +30,7 @@ const COMMON_IMAGING_STUDIES = [
 ]
 
 const DIURETIC_RENOGRAM_PATTERN = /mag3|dtpa/i
+const IMAGE_PATH_PATTERN = /\.(jpe?g|png|gif|webp|heic|heif)$/i
 
 export function ImagingTab({ patientId }: Props) {
   const { session } = useAuth()
@@ -42,6 +43,24 @@ export function ImagingTab({ patientId }: Props) {
   const [submitting, setSubmitting] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [attachingId, setAttachingId] = useState<string | null>(null)
+
+  async function handleAttach(entryId: string, picked: File | undefined) {
+    if (!session || !picked) return
+    setAttachingId(entryId)
+    setError(null)
+    try {
+      const storagePath = await uploadImagingFile(session.user.id, picked)
+      await setImagingStoragePath(entryId, storagePath)
+      setEntries((prev) => prev.map((e) => (e.id === entryId ? { ...e, storagePath } : e)))
+      const url = await getImagingSignedUrl(storagePath)
+      setUrls((prev) => ({ ...prev, [entryId]: url }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to attach file')
+    } finally {
+      setAttachingId(null)
+    }
+  }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault()
@@ -223,12 +242,35 @@ export function ImagingTab({ patientId }: Props) {
                   Delete
                 </button>
               </div>
-              {urls[entry.id] && (
-                <a href={urls[entry.id]} target="_blank" rel="noreferrer">
-                  View file
-                </a>
-              )}
+              {urls[entry.id] &&
+                (entry.storagePath && IMAGE_PATH_PATTERN.test(entry.storagePath) ? (
+                  <a href={urls[entry.id]} target="_blank" rel="noreferrer">
+                    <img
+                      src={urls[entry.id]}
+                      alt={entry.category ?? 'Imaging'}
+                      loading="lazy"
+                      style={{ display: 'block', maxWidth: '100%', maxHeight: 360, borderRadius: 12, margin: '8px 0' }}
+                    />
+                  </a>
+                ) : (
+                  <a href={urls[entry.id]} target="_blank" rel="noreferrer">
+                    View file
+                  </a>
+                ))}
               {entry.impression && <p>{entry.impression}</p>}
+              <label className="link-button" style={{ cursor: 'pointer', display: 'inline-block', marginTop: 4 }}>
+                {attachingId === entry.id ? 'در حال آپلود…' : entry.storagePath ? 'تعویض عکس' : '+ افزودن عکس'}
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  hidden
+                  disabled={attachingId !== null}
+                  onChange={(e) => {
+                    void handleAttach(entry.id, e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
+              </label>
             </li>
           ))}
         </ul>
