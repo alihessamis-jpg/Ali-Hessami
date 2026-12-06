@@ -387,7 +387,7 @@ export function ReaderPage() {
     const nextPart = partRows.find((p) => p.id === selectedPartIdRef.current) ?? partRows[0] ?? null
     setSelectedPartId(nextPart?.id ?? null)
     const urlEntries = await Promise.all(
-      figureRows.map(async (f) => [f.figureKey, await resolveFigureUrl(f.figureKey, f.storagePath)] as const)
+      figureRows.map(async (f) => [f.figureKey, await resolveFigureUrl(f.storagePath)] as const)
     )
     setFigureUrls(Object.fromEntries(urlEntries.filter((e): e is [string, string] => e[1] !== null)))
     const initialNote = nextPart ? nextPart.note : chapterRow.note
@@ -703,11 +703,11 @@ export function ReaderPage() {
     if (!chapter) return
     const caption = noteFigures.find((f) => f.id === figureKey)?.caption ?? null
     const figure = await addLibraryChapterFigure(chapter.id, chapter.chapterNumber, figureKey, caption, file)
-    // The offline cache is keyed by figureKey and never expires on its own --
-    // without evicting it first, a replace would keep showing the old image
-    // (resolveFigureUrl returns the cached blob before ever touching storage).
-    await evictCachedFigure(figureKey)
-    const url = await resolveFigureUrl(figureKey, figure.storagePath)
+    // The offline cache never expires on its own -- without evicting it
+    // first, a replace would keep showing the old image (resolveFigureUrl
+    // returns the cached blob before ever touching storage).
+    await evictCachedFigure(figure.storagePath)
+    const url = await resolveFigureUrl(figure.storagePath)
     if (url) setFigureUrls((prev) => ({ ...prev, [figureKey]: url }))
     setFigureRecords((prev) => (prev.some((f) => f.figureKey === figureKey) ? prev.map((f) => (f.figureKey === figureKey ? figure : f)) : [...prev, figure]))
   }
@@ -721,7 +721,7 @@ export function ReaderPage() {
     if (!record) return
     await deleteChapterFigureFile(record.storagePath)
     await deleteLibraryChapterFigure(record.id)
-    await evictCachedFigure(figureKey)
+    await evictCachedFigure(record.storagePath)
     setFigureUrls((prev) => {
       const next = { ...prev }
       delete next[figureKey]
