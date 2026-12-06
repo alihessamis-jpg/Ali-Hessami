@@ -26,7 +26,10 @@ interface LibrarySnapshot {
 }
 
 interface FigureBlobRow {
-  figureKey: string
+  // v2: the storage path, not the figure key. Figure keys repeat across
+  // books -- three of them have a "ch1-fig1-img" -- so a cache keyed by the
+  // key alone served one book's picture inside another book's chapter.
+  cacheKey: string
   blob: Blob
   cachedAt: number
 }
@@ -38,17 +41,22 @@ interface NephronOfflineDB extends DBSchema {
 }
 
 const DB_NAME = 'nephron-offline'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 let dbPromise: Promise<IDBPDatabase<NephronOfflineDB>> | null = null
 
 function getDb() {
   if (!dbPromise) {
     dbPromise = openDB<NephronOfflineDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion) {
         if (!db.objectStoreNames.contains('chapterBundles')) db.createObjectStore('chapterBundles', { keyPath: 'chapterId' })
         if (!db.objectStoreNames.contains('librarySnapshot')) db.createObjectStore('librarySnapshot', { keyPath: 'id' })
-        if (!db.objectStoreNames.contains('figureBlobs')) db.createObjectStore('figureBlobs', { keyPath: 'figureKey' })
+        // v2 re-keys figure blobs from figureKey to storage path. The old
+        // entries cannot be remapped (the key does not say which book they
+        // came from) and some of them are the wrong book's image, so the
+        // store is dropped and refilled from storage on next read.
+        if (oldVersion < 2 && db.objectStoreNames.contains('figureBlobs')) db.deleteObjectStore('figureBlobs')
+        if (!db.objectStoreNames.contains('figureBlobs')) db.createObjectStore('figureBlobs', { keyPath: 'cacheKey' })
       },
     })
   }
@@ -96,19 +104,19 @@ export async function getCachedLibrarySnapshot(): Promise<{ book: LibraryBook; c
 // it instead of returning stale bytes -- needed whenever the underlying
 // storage file changes or is removed (replace/remove image in the Reader),
 // since the cache never expires on its own.
-export async function evictCachedFigure(figureKey: string): Promise<void> {
+export async function evictCachedFigure(storagePath: string): Promise<void> {
   try {
     const db = await getDb()
-    await db.delete('figureBlobs', figureKey)
+    await db.delete('figureBlobs', storagePath)
   } catch {
     // best-effort
   }
 }
 
-async function getCachedFigureObjectUrl(figureKey: string): Promise<string | null> {
+async function getCachedFigureObjectUrl(storagePath: string): Promise<string | null> {
   try {
     const db = await getDb()
-    const row = await db.get('figureBlobs', figureKey)
+    const row = await db.get('figureBlobs', storagePath)
     return row ? URL.createObjectURL(row.blob) : null
   } catch {
     return null
@@ -119,15 +127,15 @@ async function getCachedFigureObjectUrl(figureKey: string): Promise<string | nul
 // offline: the cached blob if there is one, otherwise it downloads the
 // (short-lived) signed URL once and caches the bytes for next time. Unlike
 // a signed URL, the result never expires and needs no network once cached.
-export async function resolveFigureUrl(figureKey: string, storagePath: string): Promise<string | null> {
-  const cached = await getCachedFigureObjectUrl(figureKey)
+export async function resolveFigureUrl(storagePath: string): Promise<string | null> {
+  const cached = await getCachedFigureObjectUrl(storagePath)
   if (cached) return cached
   try {
     const signedUrl = await getChapterFigureSignedUrl(storagePath)
     const response = await fetch(signedUrl)
     const blob = await response.blob()
     const db = await getDb()
-    await db.put('figureBlobs', { figureKey, blob, cachedAt: Date.now() })
+    await db.put('figureBlobs', { cacheKey: storagePath, blob, cachedAt: Date.now() })
     return URL.createObjectURL(blob)
   } catch {
     return null
