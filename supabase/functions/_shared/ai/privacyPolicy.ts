@@ -15,6 +15,9 @@ import type { EnvReader, Mode, ProviderId, ProviderTarget } from './providerType
 
 export interface PrivacyPolicy {
   patientApproved: Set<ProviderId>
+  /** AI_PATIENT_DEIDENTIFIED_ANY_ENGINE=true: the owner accepts sending the
+   *  masked (de-identified) case to any configured engine, free tiers included. */
+  deidentifiedAnyEngine?: boolean
 }
 
 export function privacyPolicyFromEnv(env: EnvReader): PrivacyPolicy {
@@ -22,7 +25,8 @@ export function privacyPolicyFromEnv(env: EnvReader): PrivacyPolicy {
     .split(',')
     .map((x) => x.trim().toLowerCase())
     .filter(Boolean) as ProviderId[]
-  return { patientApproved: new Set(list) }
+  const any = (env('AI_PATIENT_DEIDENTIFIED_ANY_ENGINE') ?? '').trim().toLowerCase()
+  return { patientApproved: new Set(list), deidentifiedAnyEngine: any === 'true' || any === '1' }
 }
 
 export type Exclusion = 'patient_not_approved' | 'patient_free_tier' | 'no_tools'
@@ -37,6 +41,7 @@ export function eligibleTargets(
   const excluded: { target: ProviderTarget; reason: Exclusion }[] = []
   for (const t of targets) {
     if (needTools && !t.supportsTools) excluded.push({ target: t, reason: 'no_tools' })
+    else if (mode === 'patient' && policy.deidentifiedAnyEngine) eligible.push(t)
     else if (mode === 'patient' && !policy.patientApproved.has(t.provider)) excluded.push({ target: t, reason: 'patient_not_approved' })
     else if (mode === 'patient' && t.tier !== 'paid') excluded.push({ target: t, reason: 'patient_free_tier' })
     else eligible.push(t)
@@ -68,4 +73,23 @@ export function scrub(text: string, tokens: string[]): { text: string; hits: num
 }
 export function leaks(text: string, tokens: string[]): string[] {
   return tokens.filter((t) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(t)}(?![\\p{L}\\p{N}])`, 'u').test(text))
+}
+
+// ---- extra masking for free text (applied on top of the name/code scrub):
+// national IDs, admission/file numbers and phone numbers (any run of 7+
+// digits), and the names of physicians written after "دکتر" / "Dr".
+const LONG_NUMBER = /(?<![\p{N}.])\p{N}{7,}(?![\p{N}.])/gu
+const DOCTOR_NAME = /(دکتر|استاد|Dr\.?)\s+[\p{L}\u200c]+(\s+[\p{L}\u200c]+)?/gu
+export function maskFreeText(text: string): { text: string; hits: number } {
+  let hits = 0
+  const out = text
+    .replace(LONG_NUMBER, () => {
+      hits++
+      return '[شناسه]'
+    })
+    .replace(DOCTOR_NAME, (_m, title: string) => {
+      hits++
+      return `${title} [حذف‌شده]`
+    })
+  return { text: out, hits }
 }
