@@ -70,6 +70,10 @@ function activity(): NetActivity {
 // Lets the UI show "showing saved data" when a page was served from cache.
 export const OFFLINE_SERVED_EVENT = 'nephron:served-from-cache'
 
+// Fired when a request that was answered from the saved copy (slow network)
+// finally gets its fresh network response, so a page can reload once.
+export const CACHE_REFRESHED_EVENT = 'nephron:cache-refreshed'
+
 function notifyServedFromCache() {
   activity().servedFromCache++
   window.dispatchEvent(new Event(OFFLINE_SERVED_EVENT))
@@ -230,7 +234,11 @@ export async function offlineAwareFetch(input: RequestInfo | URL, init?: Request
     // saved copy now if there is one, and let the network refresh it later
     const cached = await cachedPromise
     if (cached) {
-      network.catch(() => undefined)
+      network
+        .then((r) => {
+          if (r.ok) window.dispatchEvent(new CustomEvent(CACHE_REFRESHED_EVENT, { detail: { url } }))
+        })
+        .catch(() => undefined)
       notifyServedFromCache()
       return cached
     }

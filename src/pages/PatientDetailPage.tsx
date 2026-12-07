@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { getPatient, markPatientExpired } from '../lib/api/patients'
+import { CACHE_REFRESHED_EVENT } from '../lib/offlineFetch'
 import { formatAge } from '../lib/patientAge'
 import { getLusStudyEnrollment } from '../lib/api/lusStudy'
 import { listGrowthEntries } from '../lib/api/growth'
@@ -156,6 +157,24 @@ export function PatientDetailPage() {
     getLusStudyEnrollment(id)
       .then((e) => setLusEnrolled(!!e))
       .catch(() => undefined)
+  }, [id])
+
+  // On a slow connection the chart is first shown from the saved copy (which
+  // can predate newer fields such as the teaching summary). When the fresh
+  // patient row arrives, swap it in.
+  useEffect(() => {
+    if (!id) return
+    let done = false // once per chart open, so a slow link can't loop
+    function onRefreshed(e: Event) {
+      const url = (e as CustomEvent<{ url?: string }>).detail?.url ?? ''
+      if (done || !url.includes('/rest/v1/patients') || !url.includes(id as string)) return
+      done = true
+      getPatient(id as string)
+        .then(setPatient)
+        .catch(() => undefined)
+    }
+    window.addEventListener(CACHE_REFRESHED_EVENT, onRefreshed)
+    return () => window.removeEventListener(CACHE_REFRESHED_EVENT, onRefreshed)
   }, [id])
 
   const showLusStudyTab = lusEnrolled || wantsLusStudy
