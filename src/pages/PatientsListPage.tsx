@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { createPatient, listPatients, resolvePedsHistory, updatePatient } from '../lib/api/patients'
+import { createPatient, listPatients, readmitPatient, resolvePedsHistory, updatePatient } from '../lib/api/patients'
 import { STEPS } from '../lib/pedsHistory'
 import { listLabEntriesByTest } from '../lib/api/labs'
 import { DEFAULT_USER_SETTINGS, getUserSettings } from '../lib/api/settings'
@@ -118,7 +118,10 @@ export function PatientsListPage() {
 
   async function handleSetCareStatus(p: Patient, careStatus: PatientCareStatus) {
     try {
-      const updated = await updatePatient(p.id, { careStatus })
+      // moving a discharged/outpatient patient back to the ward = readmission
+      // (same chart, new admission date, previous one kept in key points)
+      const readmit = careStatus === 'inpatient' && (p.careStatus === 'discharged' || p.careStatus === 'outpatient')
+      const updated = readmit ? await readmitPatient(p) : await updatePatient(p.id, { careStatus })
       setPatients((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update patient')

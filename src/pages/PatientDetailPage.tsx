@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { getPatient, markPatientExpired } from '../lib/api/patients'
+import { getPatient, markPatientExpired, readmitPatient, updatePatient } from '../lib/api/patients'
 import { CACHE_REFRESHED_EVENT } from '../lib/offlineFetch'
 import { formatAge } from '../lib/patientAge'
 import { getLusStudyEnrollment } from '../lib/api/lusStudy'
@@ -351,6 +351,38 @@ export function PatientDetailPage() {
           <button type="button" className="pd-btn" onClick={() => window.print()}>
             Print
           </button>
+          {(patient.careStatus === 'discharged' || patient.careStatus === 'outpatient') && (
+            <button
+              type="button"
+              className="pd-btn"
+              onClick={async () => {
+                if (!window.confirm('بیمار دوباره بستری شود؟ همهٔ اطلاعات قبلی حفظ می‌شود و تاریخ بستری امروز ثبت می‌شود.')) return
+                try {
+                  setPatient(await readmitPatient(patient))
+                } catch (err) {
+                  window.alert(err instanceof Error ? err.message : 'Failed to readmit')
+                }
+              }}
+            >
+              بستری مجدد
+            </button>
+          )}
+          {patient.careStatus === 'inpatient' && (
+            <button
+              type="button"
+              className="pd-btn"
+              onClick={async () => {
+                if (!window.confirm('بیمار ترخیص شود؟')) return
+                try {
+                  setPatient(await updatePatient(patient.id, { careStatus: 'discharged' }))
+                } catch (err) {
+                  window.alert(err instanceof Error ? err.message : 'Failed to discharge')
+                }
+              }}
+            >
+              ترخیص
+            </button>
+          )}
           {patient.careStatus !== 'expired' && (
             <button type="button" className="pd-btn danger" onClick={() => setExpireOpen(true)}>
               Mark as expired
