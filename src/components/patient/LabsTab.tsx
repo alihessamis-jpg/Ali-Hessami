@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { addLabEntry, deleteLabEntry, listLabEntries } from '../../lib/api/labs'
 import { PendingSyncChip, usePendingIds } from '../PendingSync'
+import { VoiceLabEntry } from './VoiceLabEntry'
 import { correctedCalcium, feNa, feUrea, kdigoStage, transferrinSaturation } from '../../lib/formulas'
 import { isAbnormal } from '../../lib/labRange'
 import { formatLabReferenceRange, getLabReferenceRange, isOutsideLabReferenceRange } from '../../lib/labReferenceRanges'
@@ -597,6 +598,7 @@ export function LabsTab({ patientId, patient }: Props) {
           <option key={t} value={t} />
         ))}
       </datalist>
+      <VoiceLabEntry patientId={patientId} entries={entries} onSaved={(saved) => setEntries((prev) => [...saved.slice().reverse(), ...prev])} />
       <form onSubmit={(e) => void handleAdd(e)}>
         <div className="lab-form">
           <input
