@@ -32,6 +32,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import type { DialysisRefEntry, DrugRefEntry, Patient, ReferenceAttachment } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { MarkdownSection } from '../components/MarkdownSection'
 
 function isImagePath(path: string): boolean {
   return /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(path)
@@ -192,14 +193,15 @@ export function ReferencePage() {
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load attachments'))
   }, [tab])
 
-  async function handleAttachmentFiles(fileList: FileList | null) {
+  async function handleAttachmentFiles(fileList: FileList | null, entryId?: string) {
     if (!fileList || fileList.length === 0 || !session) return
     setUploadingAttachment(true)
     setError(null)
     try {
       for (const file of Array.from(fileList)) {
         const path = await uploadReferenceAttachmentFile(session.user.id, file)
-        const attachment = await addReferenceAttachment(tab, path, file.name)
+        let attachment = await addReferenceAttachment(tab, path, file.name)
+        if (entryId) attachment = await setReferenceAttachmentEntry(attachment.id, entryId)
         setAttachments((prev) => ({ ...prev, [tab]: [attachment, ...prev[tab]] }))
         getReferenceAttachmentSignedUrl(path)
           .then((url) => setAttachmentUrls((prev) => ({ ...prev, [attachment.id]: url })))
@@ -379,7 +381,11 @@ export function ReferencePage() {
                   <strong>{label}:</strong> {value}
                 </span>
               ))}
-            {d.notes && <span style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: '#3B4A60' }}>{d.notes}</span>}
+            {d.notes && (
+              <div style={{ fontSize: 13, color: '#3B4A60' }}>
+                <MarkdownSection text={d.notes} sectionKey={`ref-notes-${d.id}`} />
+              </div>
+            )}
             {linkedAttachments.length > 0 && (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {linkedAttachments.map((a) =>
@@ -400,6 +406,20 @@ export function ReferencePage() {
               </div>
             )}
             <span className="np-small">Attachments: [{linkedAttachments.length}]</span>
+            <label className="np-btn ghost sm" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}>
+              {uploadingAttachment ? 'در حال آپلود…' : '+ افزودن عکس / PDF'}
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                multiple
+                hidden
+                disabled={uploadingAttachment}
+                onChange={(e) => {
+                  void handleAttachmentFiles(e.target.files, d.id)
+                  e.target.value = ''
+                }}
+              />
+            </label>
             {unlinkedAttachments.length > 0 && (
               <label className="np-small" style={{ display: 'block' }}>
                 Link an uploaded photo/PDF
