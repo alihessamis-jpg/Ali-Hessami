@@ -29,6 +29,9 @@ export interface ClinicalItem {
   label: string
   /** optional detail: the reminder text, the lab result, … */
   detail: string | null
+  /** lab items: the test name and result date */
+  test?: string
+  date?: string
 }
 
 export interface PatientToday {
@@ -78,9 +81,9 @@ export function buildClinicalItems(src: ClinicalInputs, today: string, tomorrow:
   const items: ClinicalItem[] = []
   for (const a of src.anuria)
     items.push({ id: `anuria-${a.patientId}`, kind: 'anuria', severity: 'critical', patientId: a.patientId, patientName: a.patientName, label: 'Anuria', detail: `${a.rateMlKgHr.toFixed(2)} mL/kg/hr` })
-  for (const l of src.labs) {
+  for (const l of latestPerTest(src.labs)) {
     const result = l.organism ?? l.valueText ?? joinText(l.value != null ? `${l.value}${l.unit ? ` ${l.unit}` : ''}` : null, l.ref ? `ref ${l.ref}` : null)
-    items.push({ id: `lab-${l.id}`, kind: 'lab', severity: 'critical', patientId: l.patientId, patientName: l.patientName, label: `Abnormal ${l.test}`, detail: result })
+    items.push({ id: `lab-${l.id}`, kind: 'lab', severity: 'critical', patientId: l.patientId, patientName: l.patientName, label: `Abnormal ${l.test}`, detail: result, test: l.test, date: l.date })
   }
   for (const a of src.aki)
     items.push({ id: `aki-${a.patientId}`, kind: 'aki', severity: a.stage === 3 ? 'critical' : 'warning', patientId: a.patientId, patientName: a.patientName, label: `AKI stage ${a.stage}`, detail: null })
@@ -92,6 +95,22 @@ export function buildClinicalItems(src: ClinicalInputs, today: string, tomorrow:
   for (const w of src.uropathy)
     items.push({ id: `uro-${w.patientId}-${w.surgeryDate}`, kind: 'uropathy', severity: 'warning', patientId: w.patientId, patientName: w.patientName, label: 'Post-obstructive diuresis watch', detail: null })
   return items.sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+}
+
+/** One abnormal result per patient and test: the most recent one. */
+export function latestPerTest<T extends { patientId: string; test: string; date: string }>(labs: T[]): T[] {
+  const best = new Map<string, T>()
+  for (const l of labs) {
+    const key = `${l.patientId}\u0000${l.test}`
+    const cur = best.get(key)
+    if (!cur || l.date > cur.date) best.set(key, l)
+  }
+  return labs.filter((l) => best.get(`${l.patientId}\u0000${l.test}`) === l)
+}
+
+/** A patient's items split for the compact card: alerts (reminders, AKI, …) and abnormal labs. */
+export function splitItems(items: ClinicalItem[]): { alerts: ClinicalItem[]; labs: ClinicalItem[] } {
+  return { alerts: items.filter((i) => i.kind !== 'lab'), labs: items.filter((i) => i.kind === 'lab') }
 }
 
 const sevRank = (s: ClinicalSeverity) => (s === 'critical' ? 0 : 1)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildClinicalItems, groupByPatient, reminderKind, type ClinicalInputs } from './todayClinical'
+import { buildClinicalItems, groupByPatient, latestPerTest, reminderKind, splitItems, type ClinicalInputs } from './todayClinical'
 import type { ActiveReminder } from './api/reminders'
 
 const T = '2026-12-10'
@@ -61,5 +61,23 @@ describe('buildClinicalItems + groupByPatient', () => {
       ['z', 'critical'],
       ['w', 'warning'],
     ])
+  })
+})
+
+describe('compact card helpers', () => {
+  const lab = (id: string, test: string, date: string) => ({ id, patientId: 'a', patientName: 'P-a', date, test, value: 1, valueText: null, organism: null, unit: null, ref: null })
+  it('keeps only the latest abnormal result of each test per patient', () => {
+    const out = latestPerTest([lab('1', 'Urine RBC', '2026-12-05'), lab('2', 'Urine RBC', '2026-12-08'), lab('3', 'UPCR', '2026-12-01')])
+    expect(out.map((l) => l.id)).toEqual(['2', '3'])
+  })
+  it('splits alerts from labs and deduplicates labs in buildClinicalItems', () => {
+    const items = buildClinicalItems(
+      { ...empty, labs: [lab('1', 'Urine RBC', '2026-12-05'), lab('2', 'Urine RBC', '2026-12-08')], aki: [{ patientId: 'a', patientName: 'P-a', stage: 1 }] },
+      T,
+      TM,
+    )
+    const { alerts, labs } = splitItems(items)
+    expect(alerts.map((i) => i.kind)).toEqual(['aki'])
+    expect(labs.map((i) => [i.test, i.date])).toEqual([['Urine RBC', '2026-12-08']])
   })
 })
