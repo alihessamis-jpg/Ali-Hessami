@@ -128,7 +128,8 @@ export async function deleteAcademyAttachmentFile(path: string): Promise<void> {
 // Same bucket again, under a reference-attachments path segment (photos/PDFs
 // of dosing tables and other reference material kept alongside the Drug/
 // Dialysis reference lists).
-export async function uploadReferenceAttachmentFile(userId: string, file: File): Promise<string> {
+export async function uploadReferenceAttachmentFile(userId: string, original: File): Promise<string> {
+  const file = await compressImageFile(original)
   const ext = file.name.split('.').pop()
   const path = `${userId}/reference-attachments/${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
   const { error } = await supabase.storage.from(IMAGING_BUCKET).upload(path, file)
@@ -149,7 +150,8 @@ export async function deleteReferenceAttachmentFile(path: string): Promise<void>
 
 // Same bucket again, under a followup-attachments path segment (pathology
 // reports and other result documents attached to a Follow-up item).
-export async function uploadFollowUpAttachmentFile(userId: string, followUpId: string, file: File): Promise<string> {
+export async function uploadFollowUpAttachmentFile(userId: string, followUpId: string, original: File): Promise<string> {
+  const file = await compressImageFile(original)
   const ext = file.name.split('.').pop()
   const path = `${userId}/followup-attachments/${followUpId}-${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
   const { error } = await supabase.storage.from(IMAGING_BUCKET).upload(path, file)
