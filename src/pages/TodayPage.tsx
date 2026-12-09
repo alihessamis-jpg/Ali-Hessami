@@ -15,6 +15,7 @@ import { ensureTodayVerse, listDailyVerses, updateDailyVerseSrs } from '../lib/a
 import { localIsoDate, verseForDate } from '../lib/dailyVerse'
 import { DailyVerseCard } from '../components/DailyVerseCard'
 import { DailyCaseCard } from '../components/dailyCase/DailyCaseCard'
+import { TodayPatientsCard } from '../components/today/TodayPatientsCard'
 import { StudyPlanCard } from '../components/StudyPlanCard'
 import { describeError, tagPromise } from '../lib/debugError'
 import { scheduleReview } from '../lib/srs'
@@ -354,9 +355,9 @@ export function TodayPage() {
         <HeroScene scene="dawn" page="today" className="hero-scene" />
         <div className="hero-scrim" />
         <div className="td-hero-body">
-          <span className="td-eyebrow">TODAY</span>
-          <h1>Review queue</h1>
-          <p>Everything due for spaced repetition, in one place.</p>
+          <span className="td-eyebrow np-fa">امروز · {toPersianDigits(toShamsi(localToday, 'long'))}</span>
+          <h1 className="np-fa">برنامهٔ امروز</h1>
+          <p className="np-fa">بیماران، مرورها و مطالعه — همه در یک صفحه.</p>
         </div>
         <svg width="112" height="112" viewBox="0 0 112 112" fill="none" aria-hidden="true" style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}>
           <circle cx="56" cy="56" r="48" stroke="rgba(255,255,255,.12)" strokeWidth="8" />
@@ -380,13 +381,15 @@ export function TodayPage() {
           <text x="56" y="56" textAnchor="middle" fill="#fff" fontSize="24" fontWeight="800" fontFamily="Plus Jakarta Sans">
             {totalDue}
           </text>
-          <text x="56" y="73" textAnchor="middle" fill="#A9C6FF" fontSize="10" fontFamily="Plus Jakarta Sans">
-            items due
+          <text x="56" y="74" textAnchor="middle" fill="#A9C6FF" fontSize="11" fontFamily="Vazirmatn">
+            مورد مرور
           </text>
         </svg>
       </section>
 
       {error && <p className="form-error">{error}</p>}
+
+      <TodayPatientsCard />
 
       <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} />
 

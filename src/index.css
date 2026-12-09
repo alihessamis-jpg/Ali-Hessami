@@ -11776,3 +11776,42 @@ div.hx-acc-head { cursor: default; }
   font: 700 14px 'Vazirmatn', sans-serif;
   text-align: center;
 }
+
+/* ---- Today: «بیماران امروز» ---- */
+.tdp-ic { background: #fde8e7; color: #b42318; }
+.tdp-pill { color: #93590b; background: #fdf0dc; font-family: 'Vazirmatn', sans-serif; }
+.tdp-pill.critical { color: #b42318; background: #fde8e7; }
+.tdp-empty { margin: 0; padding: 12px; border-radius: 14px; background: #ecfdf3; color: #067647; font-weight: 600; font-size: 14px; }
+.tdp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #fff8ef;
+  border-inline-start: 4px solid #e0a33a;
+  text-decoration: none;
+  color: #0e1f3d;
+  transition: transform 0.12s ease, background-color 0.2s ease;
+}
+.tdp-row.critical { background: #fff3f2; border-inline-start-color: #d92d20; }
+.tdp-row:active { transform: scale(0.985); }
+@media (hover: hover) { .tdp-row:hover { background: #fdeede; } .tdp-row.critical:hover { background: #fde8e7; } }
+.tdp-dot { width: 10px; height: 10px; border-radius: 50%; background: #e0a33a; flex-shrink: 0; }
+.tdp-row.critical .tdp-dot { background: #d92d20; box-shadow: 0 0 0 0 rgba(217, 45, 32, 0.45); animation: tdp-pulse 2s ease-out infinite; }
+@keyframes tdp-pulse { 0% { box-shadow: 0 0 0 0 rgba(217, 45, 32, 0.45); } 70%, 100% { box-shadow: 0 0 0 8px rgba(217, 45, 32, 0); } }
+.tdp-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tdp-body b { font-size: 15px; }
+.tdp-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.tdp-item { font-size: 12.5px; font-weight: 600; padding: 3px 9px; border-radius: 8px; background: #fdf0dc; color: #93590b; font-family: 'Vazirmatn', sans-serif; max-width: 100%; overflow-wrap: anywhere; }
+.tdp-item.critical { background: #fde8e7; color: #b42318; }
+.tdp-item { direction: rtl; unicode-bidi: isolate; }
+.tdp-item bdi { unicode-bidi: isolate; }
+.tdp-detail { font-weight: 400; }
+.tdp-go { color: #8a97ab; font-size: 22px; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .tdp-row { transition: none; }
+  .tdp-row:active { transform: none; }
+  .tdp-row.critical .tdp-dot { animation: none; }
+}
