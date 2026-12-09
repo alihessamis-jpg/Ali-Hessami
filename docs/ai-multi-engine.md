@@ -110,7 +110,7 @@ client-readable table. Full annotated list: `supabase/functions/.env.example`.
 | Secret | Required | Notes |
 |---|---|---|
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | for Gemini | Already set in production (do not overwrite). `GEMINI_FALLBACK_MODELS`, `GEMINI_TIER` optional |
-| `GROQ_API_KEY`, `GROQ_MODEL` | for Groq | No default model id. `GROQ_FALLBACK_MODELS`, `GROQ_SUPPORTS_TOOLS`, `GROQ_JSON_MODE` optional |
+| `GROQ_API_KEY`, `GROQ_MODEL` | for Groq | No default model id. `GROQ_FALLBACK_MODELS`, `GROQ_SUPPORTS_TOOLS`, `GROQ_JSON_MODE` optional. `GROQ_MAX_INPUT_TOKENS` (default 6500 on the free tier, 0 = off): chat rounds bigger than this get their library excerpts shortened (source ids kept), then old turns dropped, so Groq's 8000 tokens-per-minute limit doesn't reject them with 413 |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | for OpenRouter | Use a `:free` id. `OPENROUTER_FALLBACK_MODELS`, `OPENROUTER_DATA_COLLECTION` optional |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | for OpenAI | Paid; also needs the cost settings below |
 | `AI_PROVIDER_ORDER` | no | Default `gemini,groq,openrouter,openai` |

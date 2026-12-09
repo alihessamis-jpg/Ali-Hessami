@@ -21,6 +21,7 @@ import {
   type ToolResult,
 } from '../providerTypes.ts'
 import { post, postForJson, readSse, stripJsonFence, type HttpOpts } from './http.ts'
+import { estimateTokens } from '../tokenEstimate.ts'
 
 export interface OpenAICompatConfig {
   provider: ProviderId
@@ -38,9 +39,16 @@ export interface OpenAICompatConfig {
   streamUsage: boolean
   extraHeaders?: Record<string, string>
   extraBody?: Record<string, unknown>
+  /**
+   * Chat only: estimated input tokens one request may carry (e.g. Groq's free
+   * tier rejects a request bigger than its per-minute token limit with 413).
+   * When a round would exceed it, tool results are shortened (every source
+   * keeps its id) and then the oldest history turns are dropped.
+   */
+  maxInputTokens?: number
 }
 
-interface OAMessage {
+export interface OAMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string | null
   tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
@@ -58,6 +66,38 @@ interface OAChunk {
   }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | null
   x_groq?: { usage?: { prompt_tokens?: number; completion_tokens?: number } }
+}
+
+/** Strings shortened to the given length (recursively); ids, numbers and keys are kept. */
+export function shrinkStrings(v: unknown, max: number): unknown {
+  if (typeof v === 'string') return v.length > max ? `${v.slice(0, max)} …[shortened]` : v
+  if (Array.isArray(v)) return v.map((x) => shrinkStrings(x, max))
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shrinkStrings(x, max)]))
+  return v
+}
+
+const SHRINK_STEPS = [1500, 800, 400, 200]
+
+/**
+ * Shortens a conversation in place until it is estimated to fit `budget`
+ * input tokens: first the text of tool results (step by step, every result
+ * keeps its source id), then the oldest history turns. The system prompt and
+ * the current user turn are never touched. Returns false if it still does not fit.
+ */
+export function fitMessages(messages: OAMessage[], toolOutputs: Map<OAMessage, unknown>, fixedTokens: number, budget: number, firstDroppable: number): boolean {
+  const size = () => fixedTokens + estimateTokens(...messages.map((m) => (m.content ?? '') + (m.tool_calls ? JSON.stringify(m.tool_calls) : ''))) + messages.length * 4
+  if (size() <= budget) return true
+  for (const max of SHRINK_STEPS) {
+    for (const [m, out] of toolOutputs) m.content = JSON.stringify(shrinkStrings(out, max))
+    if (size() <= budget) return true
+  }
+  // oldest prior turns (between the system prompt and the current user turn)
+  let n = firstDroppable
+  while (n > 1 && size() > budget) {
+    messages.splice(1, 1)
+    n--
+  }
+  return size() <= budget
 }
 
 function parseArgs(raw: string): Record<string, unknown> | null {
@@ -114,11 +154,20 @@ export function createOpenAICompatTarget(cfg: OpenAICompatConfig): ProviderTarge
         { role: 'user', content: init.userTurn },
       ]
       const tools = toOpenAITools(init.tools)
+      const toolOutputs = new Map<OAMessage, unknown>()
+      const toolsTokens = tools.length ? estimateTokens(JSON.stringify(tools)) : 0
+      // history turns that may be dropped to fit maxInputTokens (index 1 .. n)
+      let droppable = init.history.length
       let lastCalls: ToolCall[] = []
       let lastText = ''
       return {
         async round(onDelta, signal): Promise<RoundResult> {
           const o = http(signal)
+          if (cfg.maxInputTokens) {
+            const before = messages.length
+            fitMessages(messages, toolOutputs, toolsTokens, cfg.maxInputTokens, droppable)
+            droppable -= before - messages.length
+          }
           const { res, ctrl } = await post(o, url, headers, {
             model: cfg.model,
             messages,
@@ -177,7 +226,11 @@ export function createOpenAICompatTarget(cfg: OpenAICompatConfig): ProviderTarge
             content: lastText || null,
             tool_calls: lastCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.rawArgs ?? JSON.stringify(c.args ?? {}) } })),
           })
-          for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.output) })
+          for (const r of results) {
+            const m: OAMessage = { role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.output) }
+            messages.push(m)
+            toolOutputs.set(m, r.output)
+          }
           if (note) messages.push({ role: 'user', content: note })
         },
       }
