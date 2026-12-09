@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import JSZip from 'jszip'
 import {
@@ -53,6 +53,7 @@ import { useAssistant } from '../components/assistant/AssistantProvider'
 import { STUDY_CHIPS } from '../components/assistant/AssistantChat'
 import { TranslatedChapter } from '../components/library/TranslatedChapter'
 import { ReadingGoalBar } from '../components/library/ReadingGoalBar'
+import { FocusBar } from '../components/library/FocusBar'
 import { localIsoDate } from '../lib/dailyVerse'
 import { targetsForWeek, weekIndexFor } from '../lib/studyPlan'
 import { buildChapterExport, chapterExportFileName, shareOrDownloadText } from '../lib/chapterExport'
@@ -235,6 +236,8 @@ export function ReaderPage() {
   const [figurePanelOpen, setFigurePanelOpen] = useState(false)
 
   const articleRef = useRef<HTMLDivElement>(null)
+  const [focusMode, setFocusMode] = useState(false)
+  const exitFocus = useCallback(() => setFocusMode(false), [])
   // English chapters: original text or the right-to-left Persian view.
   const [viewFa, setViewFa] = useState<boolean>(() => new URLSearchParams(window.location.search).get('lang') === 'fa')
   // Reader text size (A− / A+), remembered on this device.
@@ -1062,6 +1065,9 @@ export function ReaderPage() {
               </button>
             </div>
           )}
+          <button type="button" className="rd-focus-btn np-fa" onClick={() => setFocusMode(true)}>
+            🎯 حالت تمرکز
+          </button>
           <div className="rd-size" role="group" aria-label="Text size">
             <button type="button" onClick={() => changeTextScale(-0.1)} disabled={textScale <= TEXT_SCALE_MIN} aria-label="Smaller text">
               A−
@@ -1149,6 +1155,16 @@ export function ReaderPage() {
             furthestSectionIndex={furthestSectionIndex}
             todayPages={todayPages}
             target={targetsForWeek(weekIndexFor(localIsoDate())).pages}
+          />
+        )}
+
+        {focusMode && (
+          <FocusBar
+            onExit={exitFocus}
+            onSmaller={() => changeTextScale(-0.1)}
+            onLarger={() => changeTextScale(0.1)}
+            canSmaller={textScale > TEXT_SCALE_MIN}
+            canLarger={textScale < TEXT_SCALE_MAX}
           />
         )}
 
