@@ -12144,3 +12144,22 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
 .wr-next ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: #26364f; line-height: 1.5; }
 .wr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .wr-actions .np-btn { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* iPhone/iPad zoom the page when a field with text under 16px is focused.
+   On touch screens these fields get 16px so tapping them no longer zooms. */
+@media (pointer: coarse) {
+  .pt-search input,
+  .np-field textarea,
+  .np-search input,
+  .login-form input,
+  .search input,
+  .th-edit textarea,
+  .hx-li.sel select {
+    font-size: 16px;
+  }
+  select.pt-ward {
+    font-size: 16px;
+    padding: 6px 24px 6px 11px;
+    background-position: right 9px center;
+  }
+}

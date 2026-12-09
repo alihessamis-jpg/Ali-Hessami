@@ -43,6 +43,10 @@ describe('error classifier', () => {
     expect(cooldownMs(classifyHttp('groq', 429, '', h({ 'retry-after': '5' })))).toBe(5000)
     expect(cooldownMs(classifyHttp('groq', 429, ''))).toBe(60_000)
     expect(cooldownMs(classifyHttp('groq', 401, ''))).toBe(0)
+    // a repeated transient failure is skipped for 10 minutes; quota/rate limits are unchanged
+    expect(cooldownMs(classifyHttp('gemini', 503, ''), true)).toBe(10 * 60_000)
+    expect(cooldownMs(classifyHttp('gemini', 503, ''))).toBe(30_000)
+    expect(cooldownMs(classifyHttp('groq', 429, ''), true)).toBe(60_000)
   })
 
   it('network failures and timeouts', () => {

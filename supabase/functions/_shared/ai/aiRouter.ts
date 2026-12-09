@@ -15,7 +15,7 @@
 
 import { cooldownMs, ProviderError, shouldFallback, shouldRetrySame } from './errorClassifier.ts'
 import type { BudgetBlock, BudgetGuard, UsageEvent } from './costControl.ts'
-import { HealthStore, targetKey } from './providerHealth.ts'
+import { HealthStore, targetKey, TRANSIENT_ERROR_KINDS } from './providerHealth.ts'
 import { eligibleTargets, type PrivacyPolicy } from './privacyPolicy.ts'
 import { anthropicFactory } from './providers/anthropic.ts'
 import { envNum, type FactoryCtx, type ProviderFactory } from './providers/common.ts'
@@ -193,7 +193,7 @@ interface LoopCtx<T> {
 
 const DEFAULT_MAX_FAILURES_PER_PROVIDER = 2
 /** Failures that say "busy or slow right now" rather than "this model's quota is spent". */
-const TRANSIENT_KINDS = new Set<string>(['unavailable', 'timeout', 'network', 'server'])
+const TRANSIENT_KINDS = TRANSIENT_ERROR_KINDS
 
 async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: true; value: T; target: ProviderTarget; attempts: Attempt[]; fellBack: boolean; usage: Usage; costUsd: number } | RouteFailure> {
   const log = deps.log ?? (() => {})
@@ -282,6 +282,9 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
           await deps.budget.record({ ownerId: c.ownerId, conversationId: c.conversationId, action: c.action, mode: c.mode, provider: t.provider, model: t.model, paid: t.tier === 'paid', outcome: 'error', errorKind: e.kind, usage: usage.value, costUsd: deps.budget.cost(t, usage.value) })
 
           if (TRANSIENT_KINDS.has(e.kind)) failures.set(t.provider, (failures.get(t.provider) ?? 0) + 1)
+          // a transient failure soon after another one (this request or an earlier one) → longer cooldown
+          const repeated = deps.health.isRepeatFailure(key, e.kind)
+          deps.health.noteFailure(key, e.kind)
           const providerCapped = (failures.get(t.provider) ?? 0) >= failureCap
 
           if (shouldRetrySame(e) && !providerCapped && !(nextSameProvider && shouldFallback(e)) && tryNo < cfg.sameProviderRetries && now() < deadline) {
@@ -298,7 +301,8 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
               await Promise.all(same.map((k) => deps.health.cooldown(k, cooldownMs(e), e.kind)))
               log('provider-wide limit — skipping its other models', { provider: t.provider, kind: e.kind, cooldownMin: Math.round(cooldownMs(e) / 60_000) })
             } else {
-              await deps.health.cooldown(key, cooldownMs(e), e.kind)
+              if (repeated) log('repeated transient failure — longer cooldown', { target: key, kind: e.kind })
+              await deps.health.cooldown(key, cooldownMs(e, repeated), e.kind)
               if (providerCapped && !blocked.has(t.provider)) {
                 // this provider is struggling right now: give the next provider the remaining time
                 blocked.add(t.provider)

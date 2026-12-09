@@ -50,7 +50,16 @@ export const shouldFallback = (e: ProviderError) => FALLBACK_KINDS.has(e.kind)
 export const shouldRetrySame = (e: ProviderError) => RETRY_SAME_KINDS.has(e.kind)
 
 /** Default cooldown per kind when the provider gives no Retry-After. */
-export function cooldownMs(e: ProviderError): number {
+/** Cooldown after a repeated transient failure (see HealthStore.isRepeatFailure). */
+export const REPEAT_TRANSIENT_COOLDOWN_MS = 10 * 60_000
+
+/**
+ * How long to skip a provider/model after an error. `repeated`: it already
+ * failed transiently a few minutes ago — a timeout/unavailable streak (e.g.
+ * Gemini under load) is then skipped for 10 minutes instead of 30 seconds, so
+ * each new question stops waiting ~20 s on it before falling back.
+ */
+export function cooldownMs(e: ProviderError, repeated = false): number {
   // a daily quota may legitimately be a whole day away
   if (e.retryAfterMs != null && e.retryAfterMs > 0) return Math.min(e.retryAfterMs, e.kind === 'quota' ? 24 * 3600_000 : 6 * 3600_000)
   switch (e.kind) {
@@ -64,7 +73,7 @@ export function cooldownMs(e: ProviderError): number {
     case 'unavailable':
     case 'timeout':
     case 'network':
-      return 30_000
+      return repeated ? REPEAT_TRANSIENT_COOLDOWN_MS : 30_000
     default:
       return 0
   }

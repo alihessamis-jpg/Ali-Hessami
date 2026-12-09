@@ -9,7 +9,16 @@
 export interface HealthRecord {
   cooldownUntil: number // epoch ms
   kind: string
+  /** last error / success times (epoch ms), when the backend keeps them */
+  lastErrorAt?: number
+  lastSuccessAt?: number
 }
+
+/** Errors that say «this provider is struggling right now» (not a quota or a bad request). */
+export const TRANSIENT_ERROR_KINDS = new Set<string>(['unavailable', 'timeout', 'network', 'server'])
+
+/** A transient failure this soon after another one (with no success in between) counts as a repeat. */
+export const REPEAT_FAILURE_WINDOW_MS = 15 * 60_000
 
 export interface HealthBackend {
   load(keys: string[]): Promise<Record<string, HealthRecord>>
@@ -21,8 +30,11 @@ export const targetKey = (t: { provider: string; model: string }) => `${t.provid
 
 // survives between requests on a warm instance
 const memory = new Map<string, HealthRecord>()
+// last transient failure per target, cleared by a success
+const lastTransientFailure = new Map<string, number>()
 export function _resetHealthMemory() {
   memory.clear()
+  lastTransientFailure.clear()
 }
 
 export class HealthStore {
@@ -41,7 +53,9 @@ export class HealthStore {
       const rows = await this.backend.load(keys)
       for (const [k, r] of Object.entries(rows)) {
         const m = memory.get(k)
-        if (!m || r.cooldownUntil > m.cooldownUntil) memory.set(k, r)
+        if (r.cooldownUntil > this.now() && (!m || r.cooldownUntil > m.cooldownUntil)) memory.set(k, r)
+        const failedLast = r.lastErrorAt != null && (r.lastSuccessAt == null || r.lastErrorAt > r.lastSuccessAt)
+        if (failedLast && TRANSIENT_ERROR_KINDS.has(r.kind) && r.lastErrorAt! > (lastTransientFailure.get(k) ?? 0)) lastTransientFailure.set(k, r.lastErrorAt!)
       }
     } catch (e) {
       this.log('health load failed (using memory only)', String(e))
@@ -60,6 +74,22 @@ export class HealthStore {
     return left
   }
 
+  /**
+   * True when this target already failed transiently (timeout, unavailable, …)
+   * within the last REPEAT_FAILURE_WINDOW_MS with no success since — the caller
+   * then uses a longer cooldown so the next requests stop waiting on it.
+   */
+  isRepeatFailure(key: string, kind: string): boolean {
+    if (!TRANSIENT_ERROR_KINDS.has(kind)) return false
+    const at = lastTransientFailure.get(key)
+    return at != null && this.now() - at <= REPEAT_FAILURE_WINDOW_MS
+  }
+
+  /** Remember a failed attempt (only transient kinds count towards a repeat). */
+  noteFailure(key: string, kind: string): void {
+    if (TRANSIENT_ERROR_KINDS.has(kind)) lastTransientFailure.set(key, this.now())
+  }
+
   async cooldown(key: string, ms: number, kind: string): Promise<void> {
     if (ms <= 0) return
     const until = this.now() + ms
@@ -74,6 +104,7 @@ export class HealthStore {
 
   async success(key: string): Promise<void> {
     memory.delete(key)
+    lastTransientFailure.delete(key)
     try {
       await this.backend?.markSuccess(key)
     } catch (e) {
@@ -87,12 +118,19 @@ export class HealthStore {
 export function supabaseHealthBackend(admin: any): HealthBackend {
   return {
     async load(keys) {
-      const { data, error } = await admin.from('ai_provider_health').select('key, cooldown_until, last_error_kind').in('key', keys)
+      const { data, error } = await admin
+        .from('ai_provider_health')
+        .select('key, cooldown_until, last_error_kind, last_error_at, last_success_at')
+        .in('key', keys)
       if (error) throw new Error(error.message)
       const out: Record<string, HealthRecord> = {}
       for (const r of data ?? []) {
-        const t = r.cooldown_until ? Date.parse(r.cooldown_until) : 0
-        if (t > Date.now()) out[r.key] = { cooldownUntil: t, kind: r.last_error_kind ?? '' }
+        out[r.key] = {
+          cooldownUntil: r.cooldown_until ? Date.parse(r.cooldown_until) : 0,
+          kind: r.last_error_kind ?? '',
+          lastErrorAt: r.last_error_at ? Date.parse(r.last_error_at) : undefined,
+          lastSuccessAt: r.last_success_at ? Date.parse(r.last_success_at) : undefined,
+        }
       }
       return out
     },

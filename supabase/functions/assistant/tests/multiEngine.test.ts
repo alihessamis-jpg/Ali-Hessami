@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { FALLBACK_NOTICE_LIMIT, routeChat, routeOneShot, type ChatRequest } from '../../_shared/ai/aiRouter.ts'
 import { buildHistory } from '../conversation.ts'
 import { FLASHCARD_SCHEMA, flashcardRows, parseFlashcards } from '../flashcards.ts'
-import { _resetHealthMemory, targetKey } from '../../_shared/ai/providerHealth.ts'
+import { _resetHealthMemory, HealthStore, targetKey } from '../../_shared/ai/providerHealth.ts'
 import { _resetGeminiCache, createGeminiTarget } from '../../_shared/ai/providers/gemini.ts'
 import type { HistoryTurn, Mode } from '../../_shared/ai/providerTypes.ts'
 import { TOOL_NAMES, TOOLS } from '../../_shared/ai/toolDefinitions.ts'
@@ -136,6 +136,35 @@ describe('routing and fallback', () => {
     expect(r.ok && r.target.provider).toBe('groq')
     expect(m.count(HOST.gemini)).toBe(2) // first try + one same-provider retry
     expect(usage.events.filter((e) => e.errorKind === 'timeout')).toHaveLength(2)
+  })
+
+  it('3c-repeat. Gemini timing out twice → skipped for 10 minutes, so the next question goes straight to Groq', async () => {
+    const m = mockFetch({
+      [HOST.gemini]: [hang],
+      [HOST.groq]: [sse([oText('Groq 1.'), oFinish('stop')]), sse([oText('Groq 2.'), oFinish('stop')])],
+    })
+    const { deps, healthBackend } = makeDeps([geminiTarget(m.fetch, 60), compatTarget('groq', m.fetch)])
+    const first = await routeChat(deps, chatReq().req)
+    expect(first.ok && first.target.provider).toBe('groq')
+    const cd = healthBackend.rows['gemini/gemini-test-flash']
+    expect(cd.kind).toBe('timeout')
+    expect(cd.cooldownUntil - Date.now()).toBeGreaterThan(9 * 60_000)
+
+    const calls = m.count(HOST.gemini)
+    const second = await routeChat(deps, chatReq().req)
+    expect(second.ok && second.target.provider).toBe('groq')
+    expect(m.count(HOST.gemini)).toBe(calls) // no new wait on Gemini
+  })
+
+  it('3c-once. a single transient failure keeps the short cooldown', async () => {
+    const m = mockFetch({
+      [HOST.gemini]: [jsonRes(503, { error: { code: 503, status: 'UNAVAILABLE', message: 'overloaded' } })],
+      [HOST.groq]: [sse([oText('Groq.'), oFinish('stop')])],
+    })
+    const { deps, healthBackend } = makeDeps([geminiTarget(m.fetch), compatTarget('groq', m.fetch)], { retries: 0 })
+    await routeChat(deps, chatReq().req)
+    const cd = healthBackend.rows['gemini/gemini-test-flash']
+    expect(cd.cooldownUntil - Date.now()).toBeLessThanOrEqual(30_000)
   })
 
   it('3b. a stream that stalls mid-answer counts as a timeout', async () => {
@@ -560,5 +589,27 @@ describe('voice transcription (Gemini only)', () => {
 describe('health keys', () => {
   it('cooldowns are per provider/model', () => {
     expect(targetKey({ provider: 'openrouter', model: 'meta/llama:free' })).toBe('openrouter/meta/llama:free')
+  })
+})
+
+describe('HealthStore repeat failures', () => {
+  beforeEach(() => _resetHealthMemory())
+  it('reads a recent unresolved transient failure from the table, and forgets it after a success', async () => {
+    const now = Date.now()
+    const rows = {
+      'gemini/a': { cooldownUntil: 0, kind: 'timeout', lastErrorAt: now - 5 * 60_000 },
+      'gemini/b': { cooldownUntil: 0, kind: 'timeout', lastErrorAt: now - 5 * 60_000, lastSuccessAt: now - 60_000 },
+      'gemini/c': { cooldownUntil: 0, kind: 'timeout', lastErrorAt: now - 40 * 60_000 },
+      'groq/d': { cooldownUntil: 0, kind: 'quota', lastErrorAt: now - 60_000 },
+    }
+    const store = new HealthStore({ load: async () => rows, setCooldown: async () => {}, markSuccess: async () => {} })
+    await store.preload(Object.keys(rows))
+    expect(store.isRepeatFailure('gemini/a', 'timeout')).toBe(true)
+    expect(store.isRepeatFailure('gemini/b', 'timeout')).toBe(false) // succeeded since
+    expect(store.isRepeatFailure('gemini/c', 'timeout')).toBe(false) // too long ago
+    expect(store.isRepeatFailure('groq/d', 'quota')).toBe(false) // not a transient kind
+    expect(store.remaining('gemini/a')).toBe(0) // an expired cooldown is not reloaded as active
+    await store.success('gemini/a')
+    expect(store.isRepeatFailure('gemini/a', 'timeout')).toBe(false)
   })
 })

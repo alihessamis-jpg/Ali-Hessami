@@ -275,6 +275,11 @@ between functions) and is used everywhere the app calls an AI:
 Also in this phase:
 - **Request too large** (HTTP 413 / context length, common on Groq's free tier for big prompts) now moves to
   the next engine instead of stopping, with no cooldown, so small requests still use that engine.
+- **Repeated transient failures** (timeout / unavailable / 5xx / network): the first one cools the model down
+  for 30 s as before; another one within 15 minutes with no success in between (in the same request or an
+  earlier one, read from `ai_provider_health.last_error_at` / `last_success_at`) cools it down for **10 minutes**,
+  so while Gemini is overloaded each new question goes straight to the next engine instead of waiting ~20 s.
+  A success clears the streak.
 - When the next target is another model of the same provider, a 5xx moves straight on (that *is* the retry);
   `AI_MAX_PROVIDER_ATTEMPTS` default is now 8.
 - Single-shot calls pass the system instruction natively and get a longer per-call timeout (they return only
