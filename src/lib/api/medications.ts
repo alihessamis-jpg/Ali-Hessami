@@ -45,6 +45,19 @@ export async function listMedications(patientId: string): Promise<Medication[]> 
   return (data as MedicationRow[]).map(toDomain)
 }
 
+/** Active medications of several patients at once (ward handoff sheet). */
+export async function listActiveMedicationsForPatients(patientIds: string[]): Promise<Medication[]> {
+  if (patientIds.length === 0) return []
+  const { data, error } = await supabase
+    .from('medications')
+    .select('*')
+    .in('patient_id', patientIds)
+    .eq('active', true)
+    .order('name')
+  if (error) throw error
+  return (data as MedicationRow[]).map(toDomain)
+}
+
 export async function addMedication(draft: MedicationDraft): Promise<Medication> {
   const { data, error } = await supabase
     .from('medications')

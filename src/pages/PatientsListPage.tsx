@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { createPatient, listPatients, readmitPatient, resolvePedsHistory, updatePatient } from '../lib/api/patients'
 import { STEPS } from '../lib/pedsHistory'
 import { listLabEntriesByTest } from '../lib/api/labs'
@@ -169,6 +169,10 @@ export function PatientsListPage() {
           </span>
           <h1>Patients</h1>
         </div>
+        <Link to="/patients/handoff" className="pl-iconbtn pl-handoff" aria-label="Ward handoff sheet">
+          <ChecklistIcon />
+          <span>Handoff</span>
+        </Link>
         <button type="button" className="pl-iconbtn" aria-label="Quick add by name" onClick={() => setShowNewForm((v) => !v)}>
           <PlusIcon />
         </button>

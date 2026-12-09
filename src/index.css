@@ -11996,3 +11996,58 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
 .vl-save { min-height: 48px; border: 0; border-radius: 14px; background: #067647; color: #fff; font: 700 16px 'Vazirmatn', sans-serif; cursor: pointer; }
 .vl-save:disabled { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) { .vl-mic.live { animation: none; } }
+
+/* ── Ward handoff sheet (/patients/handoff) ── */
+.pl-handoff { width: auto; padding: 0 14px; gap: 6px; display: inline-flex; align-items: center; text-decoration: none; font-weight: 700; font-size: 13px; }
+.pl-handoff svg { width: 18px; height: 18px; }
+.ho-page { gap: 14px; }
+.ho-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.ho-top h1 { margin: 0; font-size: 24px; font-weight: 800; color: #0e1f3d; }
+.ho-top p { margin: 2px 0 0; font-size: 13px; color: #52627a; }
+.ho-actions { display: flex; align-items: center; gap: 8px; }
+.ho-seg { display: inline-flex; background: #eef2f8; border-radius: 12px; padding: 3px; }
+.ho-seg button { border: 0; background: transparent; min-height: 44px; padding: 0 14px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; color: #52627a; cursor: pointer; }
+.ho-seg button.on { background: #fff; color: #0e1f3d; box-shadow: 0 1px 3px rgba(14, 31, 61, 0.12); }
+.ho-actions .np-btn { min-height: 44px; }
+.ho-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 768px) { .ho-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ho-card { background: #fff; border: 1px solid #e3e8f0; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; break-inside: avoid; }
+.ho-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.ho-name { font-family: 'Vazirmatn', 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; color: #0e1f3d; text-decoration: none; }
+.ho-meta { font-size: 12.5px; color: #52627a; font-weight: 600; }
+.ho-dx { margin: 0; font-size: 13.5px; color: #26364f; font-family: 'Plus Jakarta Sans', 'Vazirmatn', sans-serif; }
+.ho-sec { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; align-items: start; border-top: 1px solid #edf1f7; padding-top: 8px; }
+.ho-sec h3 { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #8a97ab; padding-top: 2px; }
+.ho-none { color: #a3adbd; font-size: 13px; }
+.ho-labs { display: flex; flex-wrap: wrap; gap: 6px; direction: ltr; }
+.ho-lab { display: inline-flex; align-items: baseline; gap: 4px; background: #f3f6fb; border-radius: 8px; padding: 3px 8px; font-size: 13px; color: #0e1f3d; font-variant-numeric: tabular-nums; }
+.ho-lab b { font-weight: 800; color: #3b4a60; }
+.ho-lab small { font-size: 11px; color: #7b889c; }
+.ho-trend { font-weight: 800; display: inline-flex; gap: 2px; align-items: baseline; }
+.ho-trend.up { color: #b42318; }
+.ho-trend.down { color: #1e5bd8; }
+.ho-trend.same { color: #7b889c; }
+.ho-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: #26364f; }
+.ho-list li small { color: #7b889c; font-size: 11.5px; margin-inline-start: 4px; }
+.ho-list li.due { color: #93590b; font-weight: 600; }
+.ho-list li.overdue { color: #b42318; font-weight: 600; }
+.ho-flag { background: #fde8e7; color: #b42318 !important; border-radius: 6px; padding: 0 5px; font-weight: 700; }
+.ho-plan { display: none; }
+.ho-lines { display: block; height: 42px; background: repeating-linear-gradient(to bottom, transparent 0 20px, #cfd6e2 20px 21px); }
+
+@media print {
+  html.handoff-open .app-header,
+  html.handoff-open .side,
+  html.handoff-open .mobile-tab-bar,
+  html.handoff-open .as-fab,
+  html.handoff-open .ho-actions { display: none !important; }
+  html.handoff-open body { background: #fff !important; }
+  html.handoff-open .ho-page { padding: 0 !important; max-width: none !important; }
+  html.handoff-open .ho-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html.handoff-open .ho-card { border-color: #999; border-radius: 6px; padding: 8px 10px; gap: 4px; box-shadow: none; }
+  html.handoff-open .ho-name { font-size: 14px; }
+  html.handoff-open .ho-sec { padding-top: 4px; }
+  html.handoff-open .ho-lab { background: none; padding: 0 4px 0 0; font-size: 11.5px; }
+  html.handoff-open .ho-list { font-size: 11.5px; }
+  html.handoff-open .ho-plan { display: grid; }
+}
