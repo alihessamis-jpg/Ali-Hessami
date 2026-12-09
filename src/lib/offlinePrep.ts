@@ -23,6 +23,7 @@ const STATIC_ROUTES = [
   '/academy/review',
   '/academy/practice',
   '/academy/mistakes',
+  '/academy/weekly',
   '/academy/stats',
   '/academy/exam-plan',
   '/high-yield',
