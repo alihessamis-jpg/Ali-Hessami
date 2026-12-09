@@ -48,6 +48,10 @@ export interface RouterConfig {
   totalDeadlineMs: number
   sameProviderRetries: number
   retryBaseMs: number
+  /** Transient failures (overload/timeout/network/server) one provider may cause in a
+   *  single request before its remaining models are skipped. Keeps a struggling
+   *  provider from spending the whole deadline before the next provider is tried. */
+  maxFailuresPerProvider?: number
 }
 
 export function routerConfigFromEnv(env: EnvReader): RouterConfig {
@@ -63,6 +67,7 @@ export function routerConfigFromEnv(env: EnvReader): RouterConfig {
     totalDeadlineMs: Math.max(10_000, envNum(env, 'AI_TOTAL_DEADLINE_MS', 140_000)),
     sameProviderRetries: Math.max(0, Math.min(3, envNum(env, 'AI_SAME_PROVIDER_RETRIES', 1))),
     retryBaseMs: Math.max(0, envNum(env, 'AI_RETRY_BASE_MS', 800)),
+    maxFailuresPerProvider: Math.max(1, Math.min(10, envNum(env, 'AI_MAX_FAILURES_PER_PROVIDER', 2))),
   }
 }
 
@@ -182,6 +187,10 @@ interface LoopCtx<T> {
   onAttemptStart?: (t: ProviderTarget, info: { index: number; fellBack: boolean; notice: string | null }) => void
 }
 
+const DEFAULT_MAX_FAILURES_PER_PROVIDER = 2
+/** Failures that say "busy or slow right now" rather than "this model's quota is spent". */
+const TRANSIENT_KINDS = new Set<string>(['unavailable', 'timeout', 'network', 'server'])
+
 async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: true; value: T; target: ProviderTarget; attempts: Attempt[]; fellBack: boolean; usage: Usage; costUsd: number } | RouteFailure> {
   const log = deps.log ?? (() => {})
   const sleep = deps.sleep ?? defaultSleep
@@ -209,6 +218,9 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
   let previousLimited = false
   // providers whose project-wide quota is spent: their other models are not tried
   const blocked = new Set<ProviderId>()
+  // transient failures per provider in this request (see maxFailuresPerProvider)
+  const failures = new Map<ProviderId, number>()
+  const failureCap = cfg.maxFailuresPerProvider ?? DEFAULT_MAX_FAILURES_PER_PROVIDER
 
   try {
     for (const [ti, t] of eligible.entries()) {
@@ -265,7 +277,10 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
           log('provider attempt failed', { target: key, kind: e.kind, status: e.status, detail: e.detail.slice(0, 300) })
           await deps.budget.record({ ownerId: c.ownerId, conversationId: c.conversationId, action: c.action, mode: c.mode, provider: t.provider, model: t.model, paid: t.tier === 'paid', outcome: 'error', errorKind: e.kind, usage: usage.value, costUsd: deps.budget.cost(t, usage.value) })
 
-          if (shouldRetrySame(e) && !(nextSameProvider && shouldFallback(e)) && tryNo < cfg.sameProviderRetries && now() < deadline) {
+          if (TRANSIENT_KINDS.has(e.kind)) failures.set(t.provider, (failures.get(t.provider) ?? 0) + 1)
+          const providerCapped = (failures.get(t.provider) ?? 0) >= failureCap
+
+          if (shouldRetrySame(e) && !providerCapped && !(nextSameProvider && shouldFallback(e)) && tryNo < cfg.sameProviderRetries && now() < deadline) {
             const wait = cfg.retryBaseMs * 2 ** tryNo + random() * cfg.retryBaseMs
             await sleep(Math.min(wait, Math.max(0, deadline - now())))
             continue
@@ -278,7 +293,14 @@ async function attemptLoop<T>(deps: RouterDeps, c: LoopCtx<T>): Promise<{ ok: tr
               const same = eligible.filter((x) => x.provider === t.provider).map(targetKey)
               await Promise.all(same.map((k) => deps.health.cooldown(k, cooldownMs(e), e.kind)))
               log('provider-wide limit — skipping its other models', { provider: t.provider, kind: e.kind, cooldownMin: Math.round(cooldownMs(e) / 60_000) })
-            } else await deps.health.cooldown(key, cooldownMs(e), e.kind)
+            } else {
+              await deps.health.cooldown(key, cooldownMs(e), e.kind)
+              if (providerCapped && !blocked.has(t.provider)) {
+                // this provider is struggling right now: give the next provider the remaining time
+                blocked.add(t.provider)
+                log('provider failing repeatedly — skipping its other models for this request', { provider: t.provider, failures: failures.get(t.provider) })
+              }
+            }
             previousLimited = e.kind === 'rate_limit' || e.kind === 'quota'
             break // next target
           }

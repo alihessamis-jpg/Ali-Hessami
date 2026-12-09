@@ -5,7 +5,7 @@ import { FALLBACK_NOTICE_LIMIT, routeChat, routeOneShot, type ChatRequest } from
 import { buildHistory } from '../conversation.ts'
 import { FLASHCARD_SCHEMA, flashcardRows, parseFlashcards } from '../flashcards.ts'
 import { _resetHealthMemory, targetKey } from '../../_shared/ai/providerHealth.ts'
-import { _resetGeminiCache } from '../../_shared/ai/providers/gemini.ts'
+import { _resetGeminiCache, createGeminiTarget } from '../../_shared/ai/providers/gemini.ts'
 import type { HistoryTurn, Mode } from '../../_shared/ai/providerTypes.ts'
 import { TOOL_NAMES, TOOLS } from '../../_shared/ai/toolDefinitions.ts'
 import { citedSources, Registry, runTool, validateCitations, type RpcDb, type Source } from '../tools.ts'
@@ -148,6 +148,19 @@ describe('routing and fallback', () => {
     const r = await routeChat(deps, req)
     expect(r.ok && r.target.provider).toBe('groq')
     expect(clientText(events)).toBe('Complete Groq answer.')
+  })
+
+  it('4b. a provider that keeps failing gives up its other models so the next provider gets a turn', async () => {
+    const m = mockFetch({
+      [HOST.gemini]: [jsonRes(503, { error: { message: 'This model is currently experiencing high demand.' } }), hang],
+      [HOST.openrouter]: [sse([oText('OpenRouter answered.'), oFinish('stop')])],
+    })
+    const gemini = (model: string) => createGeminiTarget({ apiKey: 'test-gemini', model, tier: 'free', timeoutMs: 60, fetch: m.fetch })
+    const { deps } = makeDeps([gemini('flash-a'), gemini('flash-b'), gemini('flash-c'), gemini('flash-d'), compatTarget('openrouter', m.fetch)])
+    const r = await routeChat(deps, chatReq().req)
+    expect(r.ok && r.target.provider).toBe('openrouter')
+    expect(m.count(HOST.gemini)).toBe(2) // busy + timeout → Gemini's last two models are skipped
+    expect(r.ok && r.attempts.filter((a) => a.provider === 'gemini' && a.outcome === 'skipped')).toHaveLength(2)
   })
 
   it('4. Groq failure → OpenRouter success', async () => {
