@@ -150,6 +150,30 @@ describe('routing and fallback', () => {
     expect(clientText(events)).toBe('Complete Groq answer.')
   })
 
+  it('3c. a provider that has not started answering within the first-response limit is dropped early', async () => {
+    const m = mockFetch({
+      [HOST.gemini]: [hang],
+      [HOST.groq]: [sse([oText('Groq was quick.'), oFinish('stop')])],
+    })
+    const { deps } = makeDeps([geminiTarget(m.fetch, 5000), compatTarget('groq', m.fetch)], { retries: 0 })
+    deps.config.firstResponseMs = 50
+    const started = Date.now()
+    const r = await routeChat(deps, chatReq().req)
+    expect(r.ok && r.target.provider).toBe('groq')
+    expect(r.ok && r.attempts[0]).toMatchObject({ provider: 'gemini', outcome: 'error', kind: 'timeout' })
+    expect(Date.now() - started).toBeLessThan(2000) // did not wait for the 5 s provider timeout
+  })
+
+  it('3d. the first-response limit does not cut off an answer that has already started', async () => {
+    const m = mockFetch({ [HOST.gemini]: [sse([gText('Long '), gText('answer.', 'STOP')])] })
+    const { deps } = makeDeps([geminiTarget(m.fetch, 5000)])
+    deps.config.firstResponseMs = 5000
+    const { req, events } = chatReq()
+    const r = await routeChat(deps, req)
+    expect(r.ok && r.target.provider).toBe('gemini')
+    expect(clientText(events)).toBe('Long answer.')
+  })
+
   it('4b. a provider that keeps failing gives up its other models so the next provider gets a turn', async () => {
     const m = mockFetch({
       [HOST.gemini]: [jsonRes(503, { error: { message: 'This model is currently experiencing high demand.' } }), hang],

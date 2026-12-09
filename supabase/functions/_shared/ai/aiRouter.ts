@@ -52,6 +52,9 @@ export interface RouterConfig {
    *  single request before its remaining models are skipped. Keeps a struggling
    *  provider from spending the whole deadline before the next provider is tried. */
   maxFailuresPerProvider?: number
+  /** Chat only: a provider that hasn't started answering (first text or tool call) within
+   *  this many ms is abandoned for the next one. Stalls after that still use timeoutMs. */
+  firstResponseMs?: number
 }
 
 export function routerConfigFromEnv(env: EnvReader): RouterConfig {
@@ -68,6 +71,7 @@ export function routerConfigFromEnv(env: EnvReader): RouterConfig {
     sameProviderRetries: Math.max(0, Math.min(3, envNum(env, 'AI_SAME_PROVIDER_RETRIES', 1))),
     retryBaseMs: Math.max(0, envNum(env, 'AI_RETRY_BASE_MS', 800)),
     maxFailuresPerProvider: Math.max(1, Math.min(10, envNum(env, 'AI_MAX_FAILURES_PER_PROVIDER', 2))),
+    firstResponseMs: Math.max(5000, envNum(env, 'AI_FIRST_RESPONSE_MS', 20_000)),
   }
 }
 
@@ -377,24 +381,58 @@ export async function routeChat(deps: RouterDeps, req: ChatRequest): Promise<Cha
       })
       if (info.fellBack) req.step(`موتور جایگزین: ${PROVIDER_LABEL[t.provider]}`)
     },
-    attempt: async (t, signal, usage, isRestart) => {
+    attempt: async (t, overallSignal, usage, isRestart) => {
       // a restart must never append to the failed attempt's partial output
       if (isRestart) req.send('reset', {})
-      const session = t.createSession(req.init)
-      let wrapUp = false
-      for (let round = 0; round < req.maxToolRounds; round++) {
-        const out = await session.round((d) => req.send('delta', { text: d }), signal)
-        usage.value = addUsage(usage.value, out.usage)
-        if (out.stop !== 'tool_calls') return { text: out.text, stop: out.stop }
-        const cost = deps.budget.cost(t, usage.value)
-        if (t.tier === 'paid' && wrapUp && cost >= 2 * deps.budget.perRequestUsd) return { text: '', stop: 'truncated' as const }
-        if (t.tier === 'paid' && cost >= deps.budget.perRequestUsd) wrapUp = true
-        // text streamed before tool calls is not the answer — tell the client to drop it
-        req.send('reset', {})
-        const results = await Promise.all(out.toolCalls.map((call) => safeExecute(call, req.runTool, req.toolNames)))
-        session.submitToolResults(results, wrapUp || round === req.maxToolRounds - 2 ? WRAP_UP_NOTE : undefined)
+      // per-attempt abort, so a provider that is slow to start can be dropped alone
+      const ctrl = new AbortController()
+      const onOverallAbort = () => ctrl.abort()
+      if (overallSignal.aborted) ctrl.abort()
+      else overallSignal.addEventListener('abort', onOverallAbort, { once: true })
+      const signal = ctrl.signal
+      let responded = false
+      let slowStart = false
+      const firstMs = deps.config.firstResponseMs
+      const firstTimer = firstMs
+        ? setTimeout(() => {
+            if (responded) return
+            slowStart = true
+            ctrl.abort()
+          }, firstMs)
+        : undefined
+      try {
+        return await runRounds(signal, () => {
+          responded = true
+        })
+      } catch (e) {
+        if (slowStart && !overallSignal.aborted) throw new ProviderError(t.provider, 'timeout', 0, `no response within ${firstMs} ms`)
+        throw e
+      } finally {
+        clearTimeout(firstTimer)
+        overallSignal.removeEventListener('abort', onOverallAbort)
       }
-      return { text: '', stop: 'truncated' as const }
+
+      async function runRounds(signal: AbortSignal, markResponded: () => void) {
+        const session = t.createSession(req.init)
+        let wrapUp = false
+        for (let round = 0; round < req.maxToolRounds; round++) {
+          const out = await session.round((d) => {
+            markResponded()
+            req.send('delta', { text: d })
+          }, signal)
+          markResponded()
+          usage.value = addUsage(usage.value, out.usage)
+          if (out.stop !== 'tool_calls') return { text: out.text, stop: out.stop }
+          const cost = deps.budget.cost(t, usage.value)
+          if (t.tier === 'paid' && wrapUp && cost >= 2 * deps.budget.perRequestUsd) return { text: '', stop: 'truncated' as const }
+          if (t.tier === 'paid' && cost >= deps.budget.perRequestUsd) wrapUp = true
+          // text streamed before tool calls is not the answer — tell the client to drop it
+          req.send('reset', {})
+          const results = await Promise.all(out.toolCalls.map((call) => safeExecute(call, req.runTool, req.toolNames)))
+          session.submitToolResults(results, wrapUp || round === req.maxToolRounds - 2 ? WRAP_UP_NOTE : undefined)
+        }
+        return { text: '', stop: 'truncated' as const }
+      }
     },
   })
   if (!r.ok) return r
