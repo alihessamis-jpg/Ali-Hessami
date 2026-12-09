@@ -82,6 +82,11 @@ const ONES: Record<string, number> = {
   صد: 100, یکصد: 100, دویست: 200, سیصد: 300, چهارصد: 400, پانصد: 500, پونصد: 500, ششصد: 600, هفتصد: 700, هشتصد: 800, نهصد: 900,
 }
 
+/** True for a Persian number word («پنج», «صد», «هزار»). */
+export function isPersianNumberWord(t: string): boolean {
+  return t in ONES || t === 'هزار'
+}
+
 /** Integer from Persian number words starting at tokens[i] («صد و سی و هشت», «دو هزار»). */
 function wordsInt(tokens: string[], i: number, stopBeforeFraction = true): { value: number; next: number } | null {
   if (!(tokens[i] in ONES) && tokens[i] !== 'هزار') return null

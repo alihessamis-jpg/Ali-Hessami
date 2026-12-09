@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { addMedication, deleteMedication, listMedications, updateMedication } from '../../lib/api/medications'
 import type { Medication } from '../../types/domain'
+import { QuickMedEntry } from './QuickMedEntry'
 
 interface Props {
   patientId: string
@@ -88,6 +89,11 @@ export function MedicationsTab({ patientId }: Props) {
 
   return (
     <div>
+      <QuickMedEntry
+        patientId={patientId}
+        knownNames={[...new Set(meds.map((m) => m.name))]}
+        onSaved={(saved) => setMeds((prev) => [...saved, ...prev])}
+      />
       <form className="lab-form" onSubmit={(e) => void handleAdd(e)}>
         <input placeholder="Medication" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
         <input placeholder="Dose" value={draft.dose} onChange={(e) => setDraft({ ...draft, dose: e.target.value })} />
