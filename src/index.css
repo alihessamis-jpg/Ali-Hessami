@@ -11815,3 +11815,25 @@ div.hx-acc-head { cursor: default; }
   .tdp-row:active { transform: none; }
   .tdp-row.critical .tdp-dot { animation: none; }
 }
+
+/* ---- Review: tap to show, swipe to grade (phone / iPad) ---- */
+.face.swipe-on { touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.face.swipe-on:active { cursor: grabbing; }
+.swipe-badge {
+  position: absolute;
+  top: 16px;
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font: 800 15px 'Plus Jakarta Sans', sans-serif;
+  pointer-events: none;
+  border: 2px solid currentColor;
+  background: rgba(255, 255, 255, 0.92);
+}
+.swipe-badge.good { left: 16px; color: #17663a; }
+.swipe-badge.again { right: 16px; color: #b3261e; }
+.hint-touch { display: none; }
+@media (pointer: coarse) {
+  .hint-keys { display: none; }
+  .hint-touch { display: block; }
+}
