@@ -73,6 +73,8 @@ export interface AssistantChatProps {
   initialPrompt?: string | null
   /** Send initialPrompt immediately (quick-action chips). */
   autoSend?: boolean
+  /** start with «حالت استاد» on */
+  initialTutor?: boolean
   onConversation?: (id: string) => void
   variant?: 'sheet' | 'page'
 }
@@ -89,6 +91,7 @@ export function AssistantChat({
   contextLabel,
   initialPrompt,
   autoSend,
+  initialTutor = false,
   onConversation,
   variant = 'sheet',
 }: AssistantChatProps) {
@@ -127,7 +130,7 @@ export function AssistantChat({
   const [privacyNote, setPrivacyNote] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [engine, setEngine] = useState<AssistantEngine | null>(null)
-  const [tutor, setTutor] = useState(false)
+  const [tutor, setTutor] = useState(initialTutor)
   const abortRef = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)

@@ -51,6 +51,24 @@ export function SelectionAsk({ containerRef, chapterId }: { containerRef: RefObj
       >
         ✨ بپرس
       </button>
+      <button
+        type="button"
+        className="as-ask-sel"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          open({
+            mode: 'study',
+            chapterId,
+            prompt: `«${text}»\n\nاین قسمت را متوجه نمی‌شوم. به زبان ساده و با یک مثال برایم توضیح بده.`,
+            autoSend: true,
+            tutor: true,
+          })
+          window.getSelection()?.removeAllRanges()
+          setText('')
+        }}
+      >
+        🎓 ساده بگو
+      </button>
       {latin && (
         <button
           type="button"

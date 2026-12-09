@@ -10209,6 +10209,11 @@ html.force-reduced-motion .pc-ecg-line {
   cursor: pointer;
 }
 @media (min-width: 769px) { .as-ask-sel-row { bottom: 28px; } }
+.as-ask-sel { min-height: 44px; white-space: nowrap; }
+@media (max-width: 420px) {
+  .as-ask-sel-row { gap: 6px; max-width: calc(100vw - 16px); }
+  .as-ask-sel { padding: 10px 14px; font-size: 0.9rem; }
+}
 
 .pc-ai-chips { display: flex; flex-wrap: wrap; gap: 8px; position: relative; z-index: 2; margin: 10px 0 4px; }
 .pc-ai-chip {

@@ -15,6 +15,8 @@ export interface OpenAssistantOptions {
   conversationId?: string | null
   prompt?: string | null
   autoSend?: boolean
+  /** start with «حالت استاد» on */
+  tutor?: boolean
 }
 
 interface AssistantApi {
@@ -137,6 +139,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
                 contextLabel={session.label}
                 initialPrompt={session.prompt ?? null}
                 autoSend={session.autoSend}
+                initialTutor={session.tutor}
               />
             </motion.div>
           </>
