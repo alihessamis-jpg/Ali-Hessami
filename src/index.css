@@ -10126,6 +10126,11 @@ html.force-reduced-motion .pc-ecg-line {
 }
 .as-chip.on, .as-chip.solid { background: var(--as-renal); color: #fff; }
 .as-chip:disabled { opacity: 0.5; }
+.as-tutor-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 2px 14px 6px; }
+.as-tutor-bar .as-chip { min-height: 44px; }
+.as-tutor-toggle { transition: background-color 0.2s ease, color 0.2s ease, transform 0.12s ease; }
+.as-tutor-toggle:active { transform: scale(0.97); }
+.as-tutor-empty b { font-size: 1.15rem; }
 @media (hover: hover) { .as-chip:hover { background: var(--as-renal); color: #fff; } }
 
 .as-toast {
