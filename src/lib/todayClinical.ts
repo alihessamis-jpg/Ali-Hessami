@@ -25,7 +25,7 @@ export interface ClinicalItem {
   severity: ClinicalSeverity
   patientId: string
   patientName: string
-  /** short Persian label (medical terms in English) */
+  /** short label: medical terms in English, the rest (reminders) in Persian */
   label: string
   /** optional detail: the reminder text, the lab result, … */
   detail: string | null
@@ -62,9 +62,9 @@ export function reminderKind(r: Pick<ActiveReminder, 'type' | 'eventDate'>, toda
 }
 
 const REMINDER_LABEL: Partial<Record<ClinicalKind, string>> = {
-  surgery_passed: 'تاریخ جراحی گذشته',
-  surgery_today: 'جراحی امروز',
-  surgery_tomorrow: 'جراحی فردا',
+  surgery_passed: 'Surgery date passed',
+  surgery_today: 'Surgery today',
+  surgery_tomorrow: 'Surgery tomorrow',
   overdue: 'یادآور عقب‌افتاده',
   due_today: 'یادآور امروز',
 }
@@ -80,7 +80,7 @@ export function buildClinicalItems(src: ClinicalInputs, today: string, tomorrow:
     items.push({ id: `anuria-${a.patientId}`, kind: 'anuria', severity: 'critical', patientId: a.patientId, patientName: a.patientName, label: 'Anuria', detail: `${a.rateMlKgHr.toFixed(2)} mL/kg/hr` })
   for (const l of src.labs) {
     const result = l.organism ?? l.valueText ?? joinText(l.value != null ? `${l.value}${l.unit ? ` ${l.unit}` : ''}` : null, l.ref ? `ref ${l.ref}` : null)
-    items.push({ id: `lab-${l.id}`, kind: 'lab', severity: 'critical', patientId: l.patientId, patientName: l.patientName, label: `${l.test} غیرطبیعی`, detail: result })
+    items.push({ id: `lab-${l.id}`, kind: 'lab', severity: 'critical', patientId: l.patientId, patientName: l.patientName, label: `Abnormal ${l.test}`, detail: result })
   }
   for (const a of src.aki)
     items.push({ id: `aki-${a.patientId}`, kind: 'aki', severity: a.stage === 3 ? 'critical' : 'warning', patientId: a.patientId, patientName: a.patientName, label: `AKI stage ${a.stage}`, detail: null })
@@ -90,7 +90,7 @@ export function buildClinicalItems(src: ClinicalInputs, today: string, tomorrow:
     items.push({ id: `rem-${r.id}`, kind: k.kind, severity: k.severity, patientId: r.patientId, patientName: r.patientName, label: REMINDER_LABEL[k.kind]!, detail: joinText(r.title, r.note) })
   }
   for (const w of src.uropathy)
-    items.push({ id: `uro-${w.patientId}-${w.surgeryDate}`, kind: 'uropathy', severity: 'warning', patientId: w.patientId, patientName: w.patientName, label: 'پایش post-obstructive diuresis', detail: null })
+    items.push({ id: `uro-${w.patientId}-${w.surgeryDate}`, kind: 'uropathy', severity: 'warning', patientId: w.patientId, patientName: w.patientName, label: 'Post-obstructive diuresis watch', detail: null })
   return items.sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }
 

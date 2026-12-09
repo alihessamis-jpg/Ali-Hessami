@@ -43,6 +43,7 @@ describe('buildClinicalItems + groupByPatient', () => {
     expect(g.map((x) => x.patientId)).toEqual(['a', 'c']) // b's reminder is in the future
     expect(g[0].severity).toBe('critical')
     expect(g[0].items.map((i) => i.kind)).toEqual(['lab', 'aki', 'due_today'])
+    expect(g[0].items[0].label).toBe('Abnormal K')
     expect(g[0].items[0].detail).toBe('6.8 mmol/L — ref 3.5-5.5')
     expect(g[0].items[2].detail).toBe('t-r1 — BMP')
     expect(g[1].items[0].detail).toBe('0.12 mL/kg/hr')
