@@ -582,6 +582,15 @@ export function LibraryPage() {
                   <span className="np-small">Everything missed, tagged by reason</span>
                 </span>
               </Link>
+              <Link className="task" to="/academy/weekly">
+                <span className="np-ic" style={{ background: '#E3EDFD', color: '#1E5BD8' }}>
+                  <AcademyIcon width={17} height={17} />
+                </span>
+                <span style={{ flex: 1 }}>
+                  <b>Weekly report</b>
+                  <span className="np-small">This week vs last: pages, reviews, recall, what to focus on next</span>
+                </span>
+              </Link>
               <Link className="task" to="/academy/stats">
                 <span className="np-ic" style={{ background: '#DDF2F3', color: '#0B6670' }}>
                   <AcademyIcon width={17} height={17} />

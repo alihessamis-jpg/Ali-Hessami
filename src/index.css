@@ -12100,3 +12100,47 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
 .qm-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
 .qm-card label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #7b889c; text-transform: uppercase; letter-spacing: 0.04em; }
 .vl-parse:hover:not(:disabled), .vl-parse:active { background: #eef8f7; color: #0b6670; box-shadow: none; }
+
+/* ── Weekly study report (/academy/weekly) ── */
+.wr-page { gap: 14px; }
+.wr-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.wr-top h1 { margin: 0; font-size: 24px; font-weight: 800; color: #0e1f3d; }
+.wr-top p { margin: 2px 0 0; font-size: 13px; color: #52627a; }
+.wr-now { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #e3edfd; color: #1e5bd8; font-size: 11.5px; font-weight: 700; }
+.wr-nav { display: flex; gap: 6px; }
+.wr-nav button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid #e3e8f0; background: #fff; color: #0e1f3d; font-size: 22px; line-height: 1; padding: 0; }
+.wr-nav button:hover:not(:disabled) { background: #f3f6fb; box-shadow: none; }
+.wr-nav button:disabled { opacity: 0.35; }
+.wr-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 768px) { .wr-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.wr-stat { background: #fff; border: 1px solid #e3e8f0; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.wr-stat-label { font-size: 12px; font-weight: 700; color: #7b889c; text-transform: uppercase; letter-spacing: 0.05em; }
+.wr-stat b { font-size: 26px; font-weight: 800; color: #0e1f3d; font-variant-numeric: tabular-nums; }
+.wr-delta { font-size: 12px; color: #7b889c; font-weight: 600; }
+.wr-delta.up { color: #067647; }
+.wr-delta.down { color: #b42318; }
+.wr-card { background: #fff; border: 1px solid #e3e8f0; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.wr-card h2 { margin: 0; font-size: 15px; font-weight: 800; color: #0e1f3d; }
+.wr-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
+.wr-bar { display: flex; flex-direction: column; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.wr-bar-n { font-size: 11.5px; font-weight: 700; color: #3b4a60; min-height: 15px; }
+.wr-bar-track { width: 100%; max-width: 34px; height: 96px; border-radius: 8px; background: #f1f4f9; display: flex; align-items: flex-end; overflow: hidden; }
+.wr-bar-track i { display: block; width: 100%; background: #7fa8f0; border-radius: 8px 8px 0 0; min-height: 0; }
+.wr-bar.today .wr-bar-track i { background: #1e5bd8; }
+.wr-bar-day { font-size: 11.5px; font-weight: 700; color: #52627a; }
+.wr-bar.today .wr-bar-day { color: #1e5bd8; }
+.wr-bar-pages { font-size: 11px; color: #0b6670; font-weight: 600; }
+.wr-legend { margin: 0; font-size: 11.5px; color: #8a97ab; }
+.wr-dist { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #f1f4f9; }
+.wr-dist i { display: block; height: 100%; }
+.wr-dist-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #52627a; }
+.wr-dist-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.wr-dist-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.wr-line { margin: 0; font-size: 13.5px; color: #26364f; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wr-chip { background: #fdebdd; color: #9a3412; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.wr-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 12px; background: #f6f8fc; text-decoration: none; color: #0e1f3d; font-size: 13.5px; font-weight: 600; }
+.wr-row small { color: #9a3412; font-weight: 600; white-space: nowrap; }
+.wr-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-next ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: #26364f; line-height: 1.5; }
+.wr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.wr-actions .np-btn { min-height: 44px; display: inline-flex; align-items: center; }
