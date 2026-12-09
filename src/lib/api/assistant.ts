@@ -34,6 +34,8 @@ export interface AssistantMessage {
   sources: Record<string, AssistantSource>
   steps?: string[]
   engine?: AssistantEngine | null
+  /** user turn sent with «حالت استاد» on */
+  tutor?: boolean
   createdAt: string
 }
 
@@ -71,6 +73,8 @@ export interface AskParams {
   topicId?: string | null
   message: string
   caseText?: string | null
+  /** «حالت استاد»: Socratic teaching (ignored in patient mode) */
+  tutor?: boolean
   debug?: boolean
 }
 
@@ -229,6 +233,7 @@ export async function getConversation(id: string): Promise<{ conversation: Assis
       engine: x.meta?.provider
         ? { provider: x.meta.provider, label: ENGINE_LABELS[x.meta.provider] ?? x.meta.provider, model: x.meta.model ?? '', fallback: !!x.meta.fallback }
         : null,
+      tutor: !!x.meta?.tutor,
       createdAt: x.created_at,
     })),
   }

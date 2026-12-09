@@ -38,7 +38,7 @@ import { FLASHCARD_SCHEMA, flashcardPrompt, flashcardRows, parseFlashcards } fro
 import { HealthStore, supabaseHealthBackend } from '../_shared/ai/providerHealth.ts'
 import { PROVIDER_LABEL, type EnvReader, type FetchLike, type Mode, type ProviderTarget } from '../_shared/ai/providerTypes.ts'
 import { eligibleTargets, identifierTokens, leaks, maskFreeText, privacyPolicyFromEnv, scrub } from '../_shared/ai/privacyPolicy.ts'
-import { SYSTEM_PROMPT } from './prompt.ts'
+import { SYSTEM_PROMPT, TUTOR_INSTRUCTIONS } from './prompt.ts'
 import { geminiModels } from '../_shared/ai/providers/gemini.ts'
 import { TOOL_NAMES, TOOLS } from '../_shared/ai/toolDefinitions.ts'
 import { caseFromContext, citedSources, isUuid, NOT_FOUND, Registry, runTool, validateCitations, type Source } from './tools.ts'
@@ -89,6 +89,8 @@ interface ChatBody {
   topicId?: string | null
   message: string
   caseText?: string | null
+  /** «حالت استاد»: Socratic teaching (study / general chats only) */
+  tutor?: boolean
   debug?: boolean
 }
 interface FlashcardBody {
@@ -238,6 +240,8 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
   if (chapterLine) contextParts.push(chapterLine)
   if (!contextParts.length) contextParts.push('No chapter attached: search the whole library.')
   contextParts.push(`MODE: ${conv.mode}`)
+  // tutor instructions go only on the current turn (history replays meta.sent without them)
+  const tutor = body.tutor === true && conv.mode !== 'patient'
 
   const s1 = scrub(`${contextParts.join('\n\n')}\n\nUSER: ${message}`, idTokens)
   redactions += s1.hits
@@ -263,7 +267,7 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
     conversation_id: conv.id,
     role: 'user',
     content: message,
-    meta: { sent: userTurn, case: caseText ? scrub(caseText, idTokens).text : undefined },
+    meta: { sent: userTurn, case: caseText ? scrub(caseText, idTokens).text : undefined, tutor: tutor || undefined },
   })
 
   const enc = new TextEncoder()
@@ -291,7 +295,7 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
           init: {
             system: SYSTEM_PROMPT,
             history,
-            userTurn,
+            userTurn: tutor ? `${TUTOR_INSTRUCTIONS}\n\n${userTurn}` : userTurn,
             tools: TOOLS,
             effort: conv.mode === 'patient' ? 'high' : 'medium',
             maxOutputTokens: 16000,

@@ -37,6 +37,11 @@ export const PATIENT_CHIPS = [
   'دوز داروهای این بیمار رو با وزن و eGFR چک کن',
   'قدم بعدی workup چیه؟',
 ]
+/** «حالت استاد»: first-turn starters and the wrap-up request */
+const TUTOR_CHIPS_CONTEXT = ['از همین مبحث قدم‌به‌قدم ازم سؤال بپرس', 'یه کیس بالینی از این مبحث بساز و قدم‌به‌قدم ازم بپرس']
+const TUTOR_CHIPS_GENERAL = ['یه مبحث مهم نفرولوژی کودکان انتخاب کن و قدم‌به‌قدم ازم سؤال بپرس', 'یه کیس بالینی بساز و قدم‌به‌قدم ازم بپرس']
+const TUTOR_CHIP_LABELS = ['سؤال قدم‌به‌قدم', 'کیس بالینی']
+const TUTOR_WRAP_UP = 'جمع‌بندی کن'
 const STUDY_CHIP_LABELS = ['خلاصه + نقشه ذهنی', '۵ سؤال بورد و تصحیح', 'تله‌ها', 'سناریوی بالینی']
 const PATIENT_CHIP_LABELS = ['تحلیل قدم‌به‌قدم', 'تشخیص‌های افتراقی', 'چک دوز داروها', 'workup بعدی']
 
@@ -68,6 +73,8 @@ export interface AssistantChatProps {
   initialPrompt?: string | null
   /** Send initialPrompt immediately (quick-action chips). */
   autoSend?: boolean
+  /** start with «حالت استاد» on */
+  initialTutor?: boolean
   onConversation?: (id: string) => void
   variant?: 'sheet' | 'page'
 }
@@ -84,6 +91,7 @@ export function AssistantChat({
   contextLabel,
   initialPrompt,
   autoSend,
+  initialTutor = false,
   onConversation,
   variant = 'sheet',
 }: AssistantChatProps) {
@@ -122,12 +130,15 @@ export function AssistantChat({
   const [privacyNote, setPrivacyNote] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [engine, setEngine] = useState<AssistantEngine | null>(null)
+  const [tutor, setTutor] = useState(initialTutor)
   const abortRef = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const autoSent = useRef(false)
 
   const isPatient = mode === 'patient' && !!patientId
+  const canTutor = mode !== 'patient'
+  const tutorOn = canTutor && tutor
   const firstTurn = !conversationId && messages.length === 0
 
   // ---- load an existing conversation
@@ -138,6 +149,9 @@ export function AssistantChat({
       .then(({ messages: ms }) => {
         if (!alive) return
         setMessages(ms.map((m) => ({ key: nextKey(), id: m.id, role: m.role, text: m.content, sources: m.sources, steps: m.steps ?? [], engine: m.engine ?? null })))
+        // continue in the style the conversation was last in
+        const lastUser = [...ms].reverse().find((m) => m.role === 'user')
+        setTutor(!!lastUser?.tutor)
       })
       .catch((e) => setToast(`بارگذاری گفت‌وگو ناموفق بود: ${e.message ?? e}`))
       .finally(() => alive && setLoadingHistory(false))
@@ -205,6 +219,7 @@ export function AssistantChat({
             topicId,
             message: q,
             caseText: isPatient && firstTurn ? caseText : null,
+            tutor: tutorOn,
             debug: import.meta.env.DEV,
           },
           {
@@ -260,7 +275,7 @@ export function AssistantChat({
         abortRef.current = null
       }
     },
-    [busy, isPatient, firstTurn, caseState, conversationId, mode, patientId, chapterId, topicId, caseText, onConversation, voice],
+    [busy, isPatient, firstTurn, caseState, conversationId, mode, patientId, chapterId, topicId, caseText, tutorOn, onConversation, voice],
   )
 
   // quick-action from outside (patient chips / «بپرس» on a selection)
@@ -271,8 +286,16 @@ export function AssistantChat({
     void send(initialPrompt)
   }, [autoSend, initialPrompt, isPatient, caseState, send])
 
-  const chips = mode === 'patient' ? PATIENT_CHIPS : chapterId || mode === 'study' ? STUDY_CHIPS : []
-  const chipLabels = mode === 'patient' ? PATIENT_CHIP_LABELS : STUDY_CHIP_LABELS
+  const chips = tutorOn
+    ? chapterId || topicId
+      ? TUTOR_CHIPS_CONTEXT
+      : TUTOR_CHIPS_GENERAL
+    : mode === 'patient'
+      ? PATIENT_CHIPS
+      : chapterId || mode === 'study'
+        ? STUDY_CHIPS
+        : []
+  const chipLabels = tutorOn ? TUTOR_CHIP_LABELS : mode === 'patient' ? PATIENT_CHIP_LABELS : STUDY_CHIP_LABELS
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
@@ -362,7 +385,14 @@ export function AssistantChat({
           </section>
         )}
 
-        {!loadingHistory && messages.length === 0 && !isPatient && (
+        {!loadingHistory && messages.length === 0 && tutorOn && (
+          <div className="as-empty as-tutor-empty">
+            <b>🎓 حالت استاد</b>
+            مثل راند آموزشی: هر بار یک سؤال می‌پرسم، جوابت را با منبع تصحیح می‌کنم و قدم‌به‌قدم جلو می‌رویم. آخر کار جمع‌بندی می‌کنم تا از آن فلش‌کارت بسازی. یک مبحث بنویس یا از دکمه‌های پایین شروع کن.
+          </div>
+        )}
+
+        {!loadingHistory && messages.length === 0 && !isPatient && !tutorOn && (
           <div className="as-empty">
             <b>سلام دکتر 👋</b>
             هر پاسخ فقط از کتاب‌ها، کارت‌ها و بانک سؤال خودت می‌آید و کنار هر جمله منبعش را می‌بینی.
@@ -415,6 +445,26 @@ export function AssistantChat({
               {chipLabels[i] ?? c}
             </button>
           ))}
+        </div>
+      )}
+
+      {canTutor && (
+        <div className="as-tutor-bar">
+          <button
+            type="button"
+            className={tutorOn ? 'as-chip as-tutor-toggle on' : 'as-chip as-tutor-toggle'}
+            aria-pressed={tutorOn}
+            disabled={busy}
+            onClick={() => setTutor((v) => !v)}
+            title="دستیار به‌جای جواب مستقیم، قدم‌به‌قدم از تو سؤال می‌پرسد و تصحیح می‌کند"
+          >
+            🎓 حالت استاد{tutorOn ? ': روشن' : ''}
+          </button>
+          {tutorOn && messages.length > 0 && (
+            <button type="button" className="as-chip" disabled={busy} onClick={() => void send(TUTOR_WRAP_UP)}>
+              جمع‌بندی
+            </button>
+          )}
         </div>
       )}
 
