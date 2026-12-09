@@ -11837,3 +11837,40 @@ div.hx-acc-head { cursor: default; }
   .hint-keys { display: none; }
   .hint-touch { display: block; }
 }
+
+/* ---- Today: real plan ring + «day complete» celebration ---- */
+.td-ring-arc {
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.4s ease;
+}
+.dcb {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 35, 82, 0.18);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  cursor: pointer;
+}
+.dcb-piece { position: absolute; left: 50%; top: 50%; font-size: 20px; line-height: 1; margin: -10px 0 0 -10px; pointer-events: none; }
+.dcb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 28px;
+  border-radius: 24px;
+  background: #fff;
+  color: #0e1f3d;
+  box-shadow: 0 24px 60px rgba(10, 35, 82, 0.28);
+  text-align: center;
+  max-width: min(320px, calc(100vw - 48px));
+}
+.dcb-card b { font-size: 19px; color: #0b6670; }
+.dcb-card span { font-size: 14px; color: #52627a; }
+.dcb-card .dcb-emoji { font-size: 38px; color: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .td-ring-arc { transition: none; }
+}

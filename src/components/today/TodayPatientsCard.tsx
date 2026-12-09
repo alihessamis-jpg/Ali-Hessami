@@ -56,7 +56,7 @@ export function TodayPatientsCard() {
         </div>
         {rows && rows.length > 0 && (
           <span className={critical ? 'np-pill tdp-pill critical' : 'np-pill tdp-pill'}>
-            {toPersianDigits(rows.length)} بیمار{critical ? ` · ${toPersianDigits(critical)} فوری` : ''}
+            {toPersianDigits(rows.length)} بیمار{critical ? `، ${toPersianDigits(critical)} فوری` : ''}
           </span>
         )}
       </div>
