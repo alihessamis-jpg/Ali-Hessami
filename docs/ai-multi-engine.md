@@ -117,6 +117,7 @@ client-readable table. Full annotated list: `supabase/functions/.env.example`.
 | `AI_MAX_PROVIDER_ATTEMPTS` | no | Default 6 (incl. retries) |
 | `AI_PROVIDER_TIMEOUT_MS` | no | Default 45000 (first response and max stall between chunks) |
 | `AI_TOTAL_DEADLINE_MS`, `AI_SAME_PROVIDER_RETRIES`, `AI_RETRY_BASE_MS` | no | 140000 / 1 / 800 |
+| `AI_MAX_FAILURES_PER_PROVIDER` | no | 2 — after this many busy/timeout/network/server failures in one request, the provider's remaining models are skipped and the next provider is tried |
 | `AI_ALLOW_PAID_FALLBACK` | for paid | Kill switch; unset = **no paid calls** |
 | `AI_DAILY_PAID_BUDGET_USD` | for paid | Unset = no paid calls |
 | `AI_MONTHLY_PAID_BUDGET_USD`, `AI_PAID_HARD_CEILING_USD` | recommended | |
