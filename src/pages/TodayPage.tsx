@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { HeroScene } from '../components/hero/HeroScene'
 import { listAcademyProgress, listAcademyTopics, listTopicQuestionStats } from '../lib/api/academy'
@@ -16,6 +16,8 @@ import { localIsoDate, verseForDate } from '../lib/dailyVerse'
 import { DailyVerseCard } from '../components/DailyVerseCard'
 import { DailyCaseCard } from '../components/dailyCase/DailyCaseCard'
 import { TodayPatientsCard } from '../components/today/TodayPatientsCard'
+import { DayCompleteBurst } from '../components/today/DayCompleteBurst'
+import { CELEBRATED_KEY, RING_CIRCUMFERENCE, ringOffset, shouldCelebrate } from '../lib/dayProgress'
 import { StudyPlanCard } from '../components/StudyPlanCard'
 import { describeError, tagPromise } from '../lib/debugError'
 import { scheduleReview } from '../lib/srs'
@@ -166,6 +168,32 @@ export function TodayPage() {
   const [verseIndex, setVerseIndex] = useState(0)
   const [verseShowBack, setVerseShowBack] = useState(false)
   const localToday = localIsoDate()
+  const [plan, setPlan] = useState<{ percent: number; doneCount: number; total: number } | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
+  const lastPercent = useRef<number | null>(null)
+  const onPlanProgress = useCallback(
+    (p: { percent: number; doneCount: number; total: number }) => {
+      setPlan(p)
+      // celebrate the moment the plan is completed — and once on the first visit of a completed day
+      let last: string | null = null
+      try {
+        last = localStorage.getItem(CELEBRATED_KEY)
+      } catch {
+        /* private mode */
+      }
+      if (shouldCelebrate(p.percent, localToday, last) && lastPercent.current !== 100) {
+        setCelebrate(true)
+        try {
+          localStorage.setItem(CELEBRATED_KEY, localToday)
+        } catch {
+          /* private mode */
+        }
+      }
+      lastPercent.current = p.percent
+    },
+    [localToday],
+  )
+  const endCelebrate = useCallback(() => setCelebrate(false), [])
 
   // بیت روز — loaded separately so a failure here never blocks the review queue.
   useEffect(() => {
@@ -355,34 +383,42 @@ export function TodayPage() {
         <HeroScene scene="dawn" page="today" className="hero-scene" />
         <div className="hero-scrim" />
         <div className="td-hero-body">
-          <span className="td-eyebrow np-fa">امروز · {toPersianDigits(toShamsi(localToday, 'long'))}</span>
+          <span className="td-eyebrow np-fa">امروز، {toPersianDigits(toShamsi(localToday, 'long'))}</span>
           <h1 className="np-fa">برنامهٔ امروز</h1>
           <p className="np-fa">بیماران، مرورها و مطالعه — همه در یک صفحه.</p>
         </div>
-        <svg width="112" height="112" viewBox="0 0 112 112" fill="none" aria-hidden="true" style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}>
+        <svg
+          width="112"
+          height="112"
+          viewBox="0 0 112 112"
+          fill="none"
+          role="img"
+          aria-label={plan ? `برنامهٔ امروز: ${plan.percent}٪` : 'برنامهٔ امروز'}
+          style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}
+        >
           <circle cx="56" cy="56" r="48" stroke="rgba(255,255,255,.12)" strokeWidth="8" />
           <circle
+            className="td-ring-arc"
             cx="56"
             cy="56"
             r="48"
-            stroke="#FFC46B"
+            stroke={plan?.percent === 100 ? '#5FD4A0' : '#FFC46B'}
             strokeWidth="8"
             strokeLinecap="round"
-            strokeDasharray="302"
-            strokeDashoffset="60"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={ringOffset(plan?.percent ?? 0)}
             transform="rotate(-90 56 56)"
-            style={{ animation: 'td-ring 1.4s cubic-bezier(.2,.8,.2,1) both' }}
           />
           <g className="td-ring-dots">
             <circle cx="56" cy="20" r="3" fill="#FFE2B0" />
             <circle cx="92" cy="56" r="2" fill="#FFE2B0" />
             <circle cx="20" cy="56" r="2" fill="#FFE2B0" />
           </g>
-          <text x="56" y="56" textAnchor="middle" fill="#fff" fontSize="24" fontWeight="800" fontFamily="Plus Jakarta Sans">
-            {totalDue}
+          <text x="56" y="58" textAnchor="middle" fill="#fff" fontSize="24" fontWeight="800" fontFamily="Vazirmatn">
+            {plan ? `${toPersianDigits(plan.percent)}٪` : '…'}
           </text>
-          <text x="56" y="74" textAnchor="middle" fill="#A9C6FF" fontSize="11" fontFamily="Vazirmatn">
-            مورد مرور
+          <text x="56" y="76" textAnchor="middle" fill="#A9C6FF" fontSize="10.5" fontFamily="Vazirmatn">
+            {plan ? `${toPersianDigits(plan.doneCount)} از ${toPersianDigits(plan.total)} کار` : 'برنامهٔ امروز'}
           </text>
         </svg>
       </section>
@@ -391,7 +427,8 @@ export function TodayPage() {
 
       <TodayPatientsCard />
 
-      <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} />
+      <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} onProgress={onPlanProgress} />
+      <DayCompleteBurst show={celebrate} onDone={endCelebrate} />
 
       {shownVerse && (
         <DailyVerseCard

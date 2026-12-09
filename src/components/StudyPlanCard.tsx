@@ -30,9 +30,11 @@ interface Props {
   libraryCards: LibraryCard[]
   /** due library cards right now (after the daily cap) */
   dueCardsNow: number
+  /** today's plan progress, reported once the plan has loaded and whenever it changes */
+  onProgress?: (p: { percent: number; doneCount: number; total: number }) => void
 }
 
-export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
+export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: Props) {
   const [data, setData] = useState<PlanData | null>(null)
   const [caseId, setCaseId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -85,6 +87,10 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow }: Props) {
     () => data?.activity.get(today) ?? { caseDone: false, pages: 0, questions: 0, cardsReviewed: 0 },
     [data, today]
   )
+
+  useEffect(() => {
+    if (data) onProgress?.({ percent: todayStatus.percent, doneCount: todayStatus.doneCount, total: todayStatus.total })
+  }, [data, todayStatus.percent, todayStatus.doneCount, todayStatus.total, onProgress])
 
   // keep today's auto-detected ticks so the weekly chart remembers them
   const snapshotted = useRef(new Set<string>())
