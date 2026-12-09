@@ -15,6 +15,7 @@ import { PatientsListPage } from './pages/PatientsListPage'
 import { PatientDetailPage } from './pages/PatientDetailPage'
 import { HistoryWizardPage } from './pages/HistoryWizardPage'
 import { QuickAkiEntryPage } from './pages/QuickAkiEntryPage'
+import { HandoffPage } from './pages/HandoffPage'
 import { CaseLogPage } from './pages/CaseLogPage'
 import { AcademicActivityPage } from './pages/AcademicActivityPage'
 import { ReferencePage } from './pages/ReferencePage'
@@ -59,6 +60,7 @@ export function App() {
           <Route path="/daily-case/:id" element={protect(<DailyCasePage />)} />
           <Route path="/patients" element={protect(<PatientsListPage />)} />
           <Route path="/patients/quick-aki" element={protect(<QuickAkiEntryPage />)} />
+          <Route path="/patients/handoff" element={protect(<HandoffPage />)} />
           <Route path="/patients/:id/history" element={protect(<HistoryWizardPage />)} />
           <Route path="/patients/:id" element={protect(<PatientDetailPage />)} />
           <Route path="/case-log" element={protect(<CaseLogPage />)} />

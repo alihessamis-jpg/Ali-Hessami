@@ -61,6 +61,20 @@ export async function listLabEntriesByTest(test: string): Promise<LabEntry[]> {
   return rows.sort(byDateAsc).map(toDomain)
 }
 
+/** Given tests for several patients at once (ward handoff sheet). */
+export async function listLabEntriesForPatients(patientIds: string[], tests: readonly string[]): Promise<LabEntry[]> {
+  if (patientIds.length === 0) return []
+  const { data, error } = await supabase
+    .from('lab_entries')
+    .select('*')
+    .in('patient_id', patientIds)
+    .in('test', [...tests])
+    .order('date', { ascending: true })
+  if (error && !isOfflineError(error)) throw error
+  const rows = await applyPending('lab_entries', (data ?? []) as LabEntryRow[], (r) => patientIds.includes(r.patient_id) && tests.includes(r.test))
+  return rows.sort(byDateAsc).map(toDomain)
+}
+
 export async function addLabEntry(draft: LabEntryDraft): Promise<LabEntry> {
   const row: LabEntryRow = {
     id: newRowId(),
