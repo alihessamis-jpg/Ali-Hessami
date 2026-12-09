@@ -20,6 +20,8 @@ import {
   ZapIcon,
 } from '../components/icons'
 import { EmptyState } from '../components/illustrations/EmptyState'
+import { CrSparkline } from '../components/patient/CrSparkline'
+import { creatinineSeries, type CrSeries } from '../lib/crTrend'
 import type { Patient, PatientCareStatus } from '../types/domain'
 
 const WARDS: Array<{ id: PatientCareStatus; label: string; chipLabel: string }> = [
@@ -61,6 +63,7 @@ export function PatientsListPage() {
   const [ward, setWard] = useState<PatientCareStatus>('inpatient')
   const [query, setQuery] = useState('')
   const [latestHbByPatient, setLatestHbByPatient] = useState<Record<string, number>>({})
+  const [crByPatient, setCrByPatient] = useState<Map<string, CrSeries>>(new Map())
   const [anemiaHbThreshold, setAnemiaHbThreshold] = useState(DEFAULT_USER_SETTINGS.anemiaHbThreshold)
   const navigate = useNavigate()
 
@@ -89,6 +92,9 @@ export function PatientsListPage() {
         for (const [patientId, entry] of latestByPatient) latest[patientId] = entry.value
         setLatestHbByPatient(latest)
       })
+      .catch(() => undefined)
+    listLabEntriesByTest('Creatinine')
+      .then((entries) => setCrByPatient(creatinineSeries(entries)))
       .catch(() => undefined)
   }
 
@@ -296,6 +302,7 @@ export function PatientsListPage() {
                   </span>
                 </span>
                 <span className="pl-side">
+                  {crByPatient.get(p.id) && <CrSparkline series={crByPatient.get(p.id)!} />}
                   {critical && (
                     <span className="pt-alert">
                       <WarningIcon />
