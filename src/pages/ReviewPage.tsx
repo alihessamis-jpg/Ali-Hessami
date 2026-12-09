@@ -21,6 +21,7 @@ import { computeReadingStreak } from '../lib/libraryNote'
 import { DEFAULT_REQUEST_RETENTION, fsrsPreviewAll, isCardMastered, scheduleFsrs, type FsrsPreviewMap } from '../lib/fsrs'
 import { shuffle } from '../lib/reviewQueue'
 import { HeroScene } from '../components/hero/HeroScene'
+import { SwipeFace } from '../components/review/SwipeFace'
 import type {
   ClinicalScenarioOptions,
   FsrsRating,
@@ -521,6 +522,8 @@ export function ReviewPage() {
   const [before, after] = current.kind === 'cloze' ? clozeParts(current.front) : ['', '']
   const activeFilterCount = (bookFilter ? 1 : 0) + (typeFilter ? 1 : 0)
   const scenarioOptions = current.kind === 'clinical_scenario' && isScenarioOptions(current.options) ? current.options : null
+  // tap-to-show and swipe grading: plain front/back and cloze cards (MCQ and scenarios keep their own flow)
+  const swipeable = current.kind !== 'mcq' && !scenarioOptions
 
   return (
     <div className="np-page">
@@ -660,7 +663,14 @@ export function ReviewPage() {
               exit={{ opacity: 0, y: -14, scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 380, damping: 32 }}
             >
-            <div className="face" style={{ '--stripe': style.stripe } as React.CSSProperties}>
+            <SwipeFace
+              className="face"
+              style={{ '--stripe': style.stripe } as React.CSSProperties}
+              swipeEnabled={swipeable && revealed && !pendingAgain}
+              onTapReveal={swipeable && !revealed ? () => setRevealed(true) : undefined}
+              onGood={() => void handleGrade('good')}
+              onAgain={() => setPendingAgain(true)}
+            >
               <div className="src">
                 <span className="chip2">
                   {chapter ? `Ch ${chapter.chapterNumber}` : 'Chapter'} {current.sectionNumber ? `· § ${current.sectionNumber}` : ''}{' '}
@@ -772,7 +782,7 @@ export function ReviewPage() {
                   )}
                 </>
               )}
-            </div>
+            </SwipeFace>
 
             {current.kind === 'mcq' && mcqChoice != null && mcqCorrect === false ? (
               <motion.div
@@ -852,7 +862,8 @@ export function ReviewPage() {
             </motion.div>
           </AnimatePresence>
         </div>
-        <p className="hint">Keyboard: Space = show · 1 Again · 2 Hard · 3 Good · 4 Easy.</p>
+        <p className="hint hint-keys">Keyboard: Space = show · 1 Again · 2 Hard · 3 Good · 4 Easy.</p>
+        <p className="hint hint-touch">Tap the card to show the answer · swipe → Good · swipe ← Again</p>
       </div>
     </div>
   )
