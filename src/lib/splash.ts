@@ -2,7 +2,7 @@
 // Called once the auth check has finished (App → SplashGate), so the
 // splash covers the whole cold start. It stays at least MIN_MS from page
 // load so the logo reveal can finish, then fades out and is removed.
-const MIN_MS = 1150
+const MIN_MS = 1500
 
 export function hideSplash(): void {
   if (typeof document === 'undefined') return
