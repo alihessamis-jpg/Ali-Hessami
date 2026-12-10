@@ -109,3 +109,37 @@ export async function listActiveReminders(): Promise<ActiveReminder[]> {
     patientName: row.patients?.name ?? names?.get(row.patient_id) ?? 'Unknown',
   }))
 }
+
+/** Reminders (done or not) dated within [from, to], with the patient's name — for the calendar. */
+export async function listRemindersInRange(from: string, to: string): Promise<ActiveReminder[]> {
+  const { data, error } = await supabase
+    .from('patient_reminders')
+    .select('*, patients(name)')
+    .gte('event_date', from)
+    .lte('event_date', to)
+    .order('event_date')
+  if (error && !isOfflineError(error)) throw error
+  const rows = (await applyPending('patient_reminders', (data ?? []) as ActiveReminderRow[], (r) => r.event_date >= from && r.event_date <= to))
+    .filter((r) => r.event_date >= from && r.event_date <= to)
+    .sort(byEventDate)
+  let names: Map<string, string> | null = null
+  if (rows.some((r) => !r.patients?.name)) {
+    try {
+      names = new Map((await listPatients()).map((p) => [p.id, p.name]))
+    } catch {
+      names = null
+    }
+  }
+  return rows.map((row) => ({ ...toDomain(row), patientName: row.patients?.name ?? names?.get(row.patient_id) ?? 'Unknown' }))
+}
+
+/** Move a reminder to another day (works offline like the other writes). */
+export async function rescheduleReminder(id: string, eventDate: string): Promise<void> {
+  const row = { event_date: eventDate }
+  if (await hasPendingOp(id)) return queueOp({ kind: 'update', table: 'patient_reminders', id, row })
+  const { error } = await supabase.from('patient_reminders').update(row).eq('id', id)
+  if (error) {
+    if (!isOfflineError(error)) throw error
+    await queueOp({ kind: 'update', table: 'patient_reminders', id, row })
+  }
+}
