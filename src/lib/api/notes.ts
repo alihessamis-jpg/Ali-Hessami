@@ -86,3 +86,21 @@ export async function deleteProgressNote(id: string): Promise<void> {
     await queueOp({ kind: 'delete', table: 'progress_notes', id })
   }
 }
+
+/**
+ * Notes of several patients dated on/after `since` (YYYY-MM-DD), newest
+ * first — one request for the rounds list. Includes notes written offline.
+ */
+export async function listRecentNotesForPatients(patientIds: string[], since: string): Promise<ProgressNote[]> {
+  if (patientIds.length === 0) return []
+  const ids = new Set(patientIds)
+  const { data, error } = await supabase
+    .from('progress_notes')
+    .select('*')
+    .in('patient_id', patientIds)
+    .gte('date', since)
+    .order('date', { ascending: false })
+  if (error && !isOfflineError(error)) throw error
+  const rows = await applyPending('progress_notes', (data ?? []) as ProgressNoteRow[], (r) => ids.has(r.patient_id) && r.date >= since)
+  return rows.sort((a, b) => b.date.localeCompare(a.date)).map(toDomain)
+}
