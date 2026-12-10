@@ -12471,3 +12471,272 @@ html.force-reduced-motion .nl-loader .sp-flow { opacity: 1; }
 .pd-content .adm-card button.adm-edit:hover:not(:disabled) { background: #f3f7fe !important; }
 .pd-content .adm-card button.adm-del { background: none !important; color: #b42318 !important; border: 0 !important; padding: 0 12px !important; }
 .pd-content .adm-card button.adm-del:hover:not(:disabled) { background: #fde8e7 !important; }
+
+/* ---- Chapter-note mind map (lib/asciiTree → MindMapView) ----
+   Replaces the box-drawing <pre>, whose columns never lined up with Persian
+   text and wrapped apart on a phone. Topic on top, numbered branch cards in
+   reading order, sub-branches nested inside their card. */
+.mm {
+  margin: 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: 'Vazirmatn', var(--font-body, sans-serif);
+}
+.mm p {
+  margin: 0;
+  text-align: right;
+}
+.mm-root {
+  align-self: center;
+  max-width: 100%;
+  text-align: center;
+  background: var(--navy-800, #0b1a3a);
+  color: #fff;
+  border-radius: 14px;
+  padding: 10px 18px;
+  position: relative;
+}
+.mm-root p {
+  text-align: center;
+}
+.mm-root b {
+  display: block;
+  font-size: 1.02em;
+  line-height: 1.5;
+}
+.mm-root p {
+  font-size: 0.86em;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+.mm-root.sub {
+  background: #eef3fb;
+  color: var(--navy-800, #0b1a3a);
+  border: 1px solid var(--border, #d7e5f7);
+}
+/* the stem from the topic down to its branches */
+.mm-root::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  background: #c3d2e8;
+}
+.mm-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  border-top: 2px solid #c3d2e8;
+  padding-top: 12px;
+}
+@media (min-width: 640px) {
+  .mm-row.n2,
+  .mm-row.n4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mm-row.n3,
+  .mm-row.n5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mm-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.mm-node {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d7e5f7);
+  border-inline-start: 4px solid var(--mm-c);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.mm-node.d2,
+.mm-node.d3 {
+  border-width: 0;
+  border-inline-start: 2px solid var(--mm-c);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--mm-c) 6%, transparent);
+  padding: 6px 10px;
+}
+.mm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-head b {
+  color: var(--mm-c);
+  font-size: 0.98em;
+  line-height: 1.5;
+}
+.mm-num {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--mm-c);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.mm-body {
+  margin-top: 4px;
+  font-size: 0.9em;
+  line-height: 1.7;
+  color: var(--text, #10213f);
+}
+.mm-step {
+  display: block;
+  color: var(--mm-c);
+  font-weight: 800;
+  line-height: 1.2;
+  padding-inline-start: 6px;
+}
+.mm-kids {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.mm-notes {
+  background: #fff8e6;
+  border: 1px solid #f3e0b8;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.9em;
+  line-height: 1.8;
+}
+.mm-notes p::before {
+  content: '• ';
+  color: #93590b;
+}
+.mm-root bdi,
+.mm-head bdi,
+.mm-notes bdi {
+  color: inherit;
+}
+/* A drawing we couldn't read: show it unwrapped, scrolling sideways. */
+.prose pre.ascii-tree,
+.academy-markdown pre.ascii-tree {
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---- Reader chapter header: cover + title, tidy rows ---- */
+.rh-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rh-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rh-actions .np-btn.sm {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.rh-hero {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d7e5f7);
+  border-radius: 18px;
+  padding: 12px;
+}
+.rh-cover {
+  width: 84px;
+  aspect-ratio: 1248 / 1582;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  box-shadow: 0 6px 16px rgba(11, 26, 58, 0.22), 0 1px 3px rgba(11, 26, 58, 0.18);
+}
+.rh-id {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.rh-book {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted, #5c7291);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.rh-ch {
+  align-self: flex-start;
+  background: var(--navy-800, #0b1a3a);
+  color: #fff;
+  font: 800 11px 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.06em;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.rhead .rh-id h1 {
+  font-size: 22px;
+}
+.rh-id .rmeta {
+  gap: 6px;
+  margin-top: 2px;
+}
+.rh-id .chip2 {
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+.pc-ai-chips.reader.rh-ai {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.pc-ai-chips.reader.rh-ai .pc-ai-chip {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  text-align: center;
+}
+.pc-ai-chips.reader.rh-ai .pc-ai-chip.wide {
+  grid-column: 1 / -1;
+}
+.rh-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rh-tools .rd-focus-btn,
+.rh-tools .rd-size,
+.rh-tools .rd-lang {
+  align-self: center;
+}
+@media (min-width: 640px) {
+  .rh-cover {
+    width: 104px;
+  }
+  .rhead .rh-id h1 {
+    font-size: 28px;
+  }
+  .pc-ai-chips.reader.rh-ai {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

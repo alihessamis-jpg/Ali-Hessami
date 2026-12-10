@@ -13,6 +13,8 @@ import { buildAnchorQuestionIndex, sectionQuestionRefs, type AnchoredQuestionRef
 import { toPersianDigits } from '../../lib/shamsi'
 import { renderNephronChart, type NephronChartSpec } from './nephronChart'
 import { QuestionSheet } from './QuestionSheet'
+import { MindMapView } from './MindMapView'
+import { looksLikeAsciiTree, parseAsciiTree } from '../../lib/asciiTree'
 import type { BoardQuestion, LibraryCard, LibraryHighlight } from '../../types/domain'
 
 export interface MakeCardPayload {
@@ -955,6 +957,15 @@ export function ChapterProse({
           if (chart) return chart
         } catch {
           // fall through to plain code block below
+        }
+      }
+      if (codeNode) {
+        const raw = hastText(codeNode)
+        if (looksLikeAsciiTree(raw)) {
+          const map = parseAsciiTree(raw)
+          if (map) return <MindMapView map={map} />
+          // Unreadable layout: keep the original drawing, unwrapped, scrolling sideways.
+          return <pre className="ascii-tree">{children}</pre>
         }
       }
       return <pre>{children}</pre>
