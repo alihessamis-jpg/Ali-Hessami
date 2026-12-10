@@ -37,7 +37,7 @@ import { buildHistory, type StoredMessage } from './conversation.ts'
 import { FLASHCARD_SCHEMA, flashcardPrompt, flashcardRows, parseFlashcards } from './flashcards.ts'
 import { HealthStore, supabaseHealthBackend } from '../_shared/ai/providerHealth.ts'
 import { PROVIDER_LABEL, type EnvReader, type FetchLike, type Mode, type ProviderTarget } from '../_shared/ai/providerTypes.ts'
-import { eligibleTargets, identifierTokens, leaks, maskFreeText, privacyPolicyFromEnv, scrub } from '../_shared/ai/privacyPolicy.ts'
+import { eligibleTargets, extraIdentifierTokens, identifierTokens, leaks, maskFreeText, privacyPolicyFromEnv, scrub } from '../_shared/ai/privacyPolicy.ts'
 import { SYSTEM_PROMPT, TUTOR_INSTRUCTIONS } from './prompt.ts'
 import { geminiModels } from '../_shared/ai/providers/gemini.ts'
 import { TOOL_NAMES, TOOLS } from '../_shared/ai/toolDefinitions.ts'
@@ -89,6 +89,9 @@ interface ChatBody {
   topicId?: string | null
   message: string
   caseText?: string | null
+  /** names / file numbers of a patient not in the patient list (a consult):
+   *  scrubbed out before anything is sent, never stored or forwarded */
+  identifiers?: string[]
   /** «حالت استاد»: Socratic teaching (study / general chats only) */
   tutor?: boolean
   debug?: boolean
@@ -193,6 +196,10 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
   } else if (typeof body.caseText === 'string' && body.caseText.trim()) {
     caseText = body.caseText.trim().slice(0, 12000)
   }
+  // a consult patient who is not in the patient list: scrub what the browser
+  // says identifies them too (added to, never replacing, the chart's tokens)
+  const extraIds = extraIdentifierTokens(body.identifiers)
+  if (extraIds.length) idTokens = [...new Set([...idTokens, ...extraIds])]
 
   // chapter context
   let chapterLine = ''

@@ -764,6 +764,17 @@ export interface AttendingConsult {
   diagnosisFinal?: string | null
   notes?: string | null
   builtCaseId?: string | null
+  // Consults section (consults_migration.sql)
+  /** identifying fields: stored only here, never sent to the AI */
+  patientName?: string | null
+  fileNo?: string | null
+  patientAge?: string | null
+  patientSex?: string | null
+  ward?: string | null
+  consultQuestion?: string | null
+  yourPlan?: string | null
+  attendingPlan?: string | null
+  aiConversationId?: string | null
 }
 export type AttendingConsultDraft = Omit<AttendingConsult, 'id'>
 

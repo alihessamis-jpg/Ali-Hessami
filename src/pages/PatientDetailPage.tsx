@@ -362,6 +362,9 @@ export function PatientDetailPage() {
           <Link to={`/patients/${id}/discharge`} className="pd-btn">
             Discharge summary
           </Link>
+          <Link to={`/consults/new?patientId=${id}`} className="pd-btn">
+            New consult
+          </Link>
           {(patient.careStatus === 'discharged' || patient.careStatus === 'outpatient') && (
             <button
               type="button"
