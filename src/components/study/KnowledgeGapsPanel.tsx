@@ -3,6 +3,7 @@ import { addKnowledgeGap, deleteKnowledgeGap, listKnowledgeGaps, updateKnowledge
 import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { KnowledgeGap } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 export function KnowledgeGapsPanel() {
   const [gaps, setGaps] = useState<KnowledgeGap[]>([])
@@ -80,7 +81,7 @@ export function KnowledgeGapsPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : gaps.length === 0 ? (
         <p className="empty-state">No knowledge gaps logged.</p>
       ) : (

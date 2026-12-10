@@ -15,6 +15,7 @@ import { savePracticeResume, takePracticeResume } from '../../lib/practiceResume
 import { TopicPicker } from './TopicPicker'
 import { MockExamPanel } from './MockExamPanel'
 import type { BoardQuestion, BoardQuestionAttempt, KnowledgeGap } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 const NEEDS_KEY_REVIEW_TAG = 'needs-key-review'
 
@@ -398,7 +399,7 @@ export function BoardQuestionsPanel({
     .filter((q) => !manageNeedsKeyReviewOnly || q.tags?.includes(NEEDS_KEY_REVIEW_TAG))
     .filter((q) => matchesSearch([q.topic, q.question, q.explanation, ...q.options], manageSearch))
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
 
   return (
     <div>

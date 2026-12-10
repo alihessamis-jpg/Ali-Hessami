@@ -50,6 +50,7 @@ import {
   ZapIcon,
 } from '../components/icons'
 import type { AcademyProgress, AcademyTopic, Flashcard, KnowledgeGap, LibraryCard, LibraryChapter, ReadingItem, ResearchProject } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 function pickHighYieldCardOfTheDay(cards: LibraryCard[]): LibraryCard | null {
   const pool = cards.filter((c) => c.status === 'approved' && c.highYield)
@@ -306,7 +307,7 @@ export function DashboardPage() {
       .finally(() => setLoading(false))
   }, [session])
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
   if (error) return <p className="form-error">{error}</p>
 
   const today = new Date().toISOString().slice(0, 10)

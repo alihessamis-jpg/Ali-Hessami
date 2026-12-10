@@ -11,6 +11,7 @@ import { computeTopicReadiness, type TopicReadiness } from '../lib/examReadiness
 import { HeroScene } from '../components/hero/HeroScene'
 import { useCountUp } from '../hooks/useCountUp'
 import { isolateLatinRuns } from '../lib/bidiText'
+import { NephronLoader } from '../components/NephronLoader'
 
 const STATUS_LABEL: Record<TopicReadiness['status'], string> = {
   'no-data': 'Not practiced',
@@ -72,7 +73,7 @@ export function BoardReadinessPage() {
   const weakDisplay = useCountUp(summary.weakCount)
   const ringOffset = RING_CIRCUMFERENCE * (1 - (summary.overallAccuracy ?? 0) / 100)
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

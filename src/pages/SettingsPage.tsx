@@ -8,6 +8,7 @@ import { StorageUsageIndicator } from '../components/StorageUsageIndicator'
 import type { UserSettings } from '../types/domain'
 import { ThresholdArt } from '../components/heroArt/PageArt'
 import { ReindexLibraryCard } from '../components/search/ReindexLibraryCard'
+import { NephronLoader } from '../components/NephronLoader'
 
 type FormState = Record<keyof UserSettings, string>
 
@@ -185,7 +186,7 @@ export function SettingsPage() {
       </section>
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : (
         <form onSubmit={(e) => void handleSave(e)}>
           <div className="np-grid2">

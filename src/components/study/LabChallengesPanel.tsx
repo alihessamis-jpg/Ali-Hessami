@@ -3,6 +3,7 @@ import { addLabChallenge, deleteLabChallenge, listLabChallenges, updateLabChalle
 import { addReadingItemFromQuestion } from '../../lib/api/readingItems'
 import { matchesSearch } from '../../lib/textFilter'
 import type { LabChallenge } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 function buildReadingItemFromChallenge(c: LabChallenge): { title: string; answer: string } {
   const valuesText = c.values.map(([test, value, unit]) => [test, value, unit].filter(Boolean).join(' ')).join(', ')
@@ -130,7 +131,7 @@ export function LabChallengesPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : challenges.length === 0 ? (
         <p className="empty-state">No lab challenges yet.</p>
       ) : (

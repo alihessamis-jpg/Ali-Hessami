@@ -8,6 +8,7 @@ import { describeError } from '../lib/debugError'
 import { DifficultyPill } from '../components/dailyCase/CaseParts'
 import { EmptyState } from '../components/illustrations/EmptyState'
 import type { CaseAttempt, CaseDifficulty, DailyCase } from '../types/dailyCase'
+import { NephronLoader } from '../components/NephronLoader'
 
 type Row = DailyCase & { finalDiagnosis?: string | null }
 type ScoreFilter = 'all' | 'unsolved' | 'lt70' | 'ge70'
@@ -87,7 +88,7 @@ export function DailyCaseArchivePage() {
     }
   }
 
-  if (loading) return <p className="np-page">Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page dc-page" dir="rtl">

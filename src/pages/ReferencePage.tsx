@@ -33,6 +33,7 @@ import { useAuth } from '../context/AuthContext'
 import type { DialysisRefEntry, DrugRefEntry, Patient, ReferenceAttachment } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
 import { MarkdownSection } from '../components/MarkdownSection'
+import { NephronLoader } from '../components/NephronLoader'
 
 function isImagePath(path: string): boolean {
   return /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(path)
@@ -716,7 +717,7 @@ export function ReferencePage() {
 
       <div className="np-grid2">
         {loading ? (
-          <p>Loading…</p>
+          <NephronLoader compact />
         ) : activeList.length === 0 ? (
           <section className="np-empty np-fade">
             <b style={{ fontSize: 15 }}>No entries yet</b>

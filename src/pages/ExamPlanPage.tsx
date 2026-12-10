@@ -13,6 +13,7 @@ import {
 import { HeroScene } from '../components/hero/HeroScene'
 import { useCountUp } from '../hooks/useCountUp'
 import type { LibraryCard, LibraryChapter } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 const HEATMAP_WEEKS = 12
 const HEATMAP_DAYS = HEATMAP_WEEKS * 7
@@ -67,7 +68,7 @@ export function ExamPlanPage() {
   const maxForecast = Math.max(1, ...forecast.map((d) => d.count))
   const examDisplay = useCountUp(examDaysLeft != null && examDaysLeft >= 0 ? examDaysLeft : null)
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

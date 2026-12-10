@@ -11,6 +11,7 @@ import {
 } from '../../lib/nephroticSyndrome'
 import { toShamsi } from '../../lib/shamsi'
 import type { NephroticEvent, NephroticEventType } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -164,7 +165,7 @@ export function NephroticSyndromeTab({ patientId }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : events.length === 0 ? (
         <p className="empty-state">No events logged yet.</p>
       ) : (

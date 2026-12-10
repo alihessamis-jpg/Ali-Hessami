@@ -6,6 +6,7 @@ import { isolateLatinRuns } from '../lib/bidiText'
 import { toShamsi } from '../lib/shamsi'
 import { AcademyIcon } from '../components/icons'
 import type { LibraryBook, LibraryCard, LibraryCardMistake, LibraryChapter, MistakeReason } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 const REASON_LABEL: Record<MistakeReason, string> = {
   knowledge_gap: "Didn't know it",
@@ -53,7 +54,7 @@ export function MistakesPage() {
     [mistakes, chapterFilter, reasonFilter]
   )
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

@@ -30,6 +30,7 @@ import type {
   UrineOutputEntry,
   Vaccination,
 } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 // the chart library loads in the background, after the page is on screen
 const KidneyFunctionTrend = lazyPage(() => import('./KidneyFunctionTrend'), 'KidneyFunctionTrend')
@@ -217,7 +218,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
     [patient, labEntries, activeMeds, settings, followUpItems, imagingEntries, reminders, vaccinations, urineOutputEntries]
   )
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
   if (error) return <p className="form-error">{error}</p>
 
   const sections = [

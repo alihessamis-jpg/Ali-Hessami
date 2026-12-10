@@ -17,6 +17,7 @@ import { daysSince } from '../../lib/dates'
 import { toShamsi } from '../../lib/shamsi'
 import { useAuth } from '../../context/AuthContext'
 import type { FollowUpCategory, FollowUpItem, ImagingEntry, Patient } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -188,7 +189,7 @@ export function FollowUpTab({ patientId, patient }: Props) {
       {error && <p className="form-error">{error}</p>}
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : pending.length === 0 ? (
         <p className="empty-state">No pending follow-ups.</p>
       ) : (

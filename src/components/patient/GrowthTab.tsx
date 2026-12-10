@@ -18,6 +18,7 @@ import { toShamsi } from '../../lib/shamsi'
 import { GrowthChart } from './GrowthChart'
 import { BpChart } from './BpChart'
 import type { GrowthEntry, Patient } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -300,7 +301,7 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : entries.length === 0 ? (
         <p className="empty-state">No growth measurements recorded yet.</p>
       ) : (

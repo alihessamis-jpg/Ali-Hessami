@@ -24,6 +24,7 @@ import { LusStudySessionForm } from '../components/patient/LusStudySessionForm'
 import { HeroScene } from '../components/hero/HeroScene'
 import type { LusStudySessionWithPatient } from '../lib/api/lusStudy'
 import type { LusStudyEnrollment, LusStudyGroup, LusStudySessionDraft, Patient, PatientCareStatus } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 const GROUP_LABELS: Record<LusStudyGroup, string> = {
   group1_standard: 'Group 1 — Standard care',
@@ -460,7 +461,7 @@ export function ThesisFormPage() {
   const g1MeanDisplay = useCountUp(g1MeanPostLus ?? 0)
   const g2MeanDisplay = useCountUp(g2MeanPostLus ?? 0)
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

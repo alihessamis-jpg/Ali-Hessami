@@ -10,6 +10,7 @@ import { getImagingSignedUrl, uploadImagingFile } from '../../lib/storage'
 import { useAuth } from '../../context/AuthContext'
 import { matchesSearch } from '../../lib/textFilter'
 import type { ImagingChallenge } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 function buildReadingItemFromChallenge(c: ImagingChallenge): { title: string; answer: string } {
   const title = [c.category, c.context, c.questions].filter(Boolean).join('\n\n')
@@ -156,7 +157,7 @@ export function ImagingChallengesPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : challenges.length === 0 ? (
         <p className="empty-state">No imaging challenges yet.</p>
       ) : (

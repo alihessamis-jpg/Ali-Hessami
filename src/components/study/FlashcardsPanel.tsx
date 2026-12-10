@@ -4,6 +4,7 @@ import { scheduleReview } from '../../lib/srs'
 import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { Flashcard } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 export function FlashcardsPanel() {
   const [cards, setCards] = useState<Flashcard[]>([])
@@ -100,7 +101,7 @@ export function FlashcardsPanel() {
       />
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : (
         <table className="data-table">
           <thead>

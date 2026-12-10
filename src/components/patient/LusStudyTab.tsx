@@ -14,6 +14,7 @@ import { toShamsi } from '../../lib/shamsi'
 import { describeError } from '../../lib/describeError'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
 import type { LusStudyEnrollment, LusStudyGroup, LusStudySessionDraft, Patient } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -104,7 +105,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
 
   return (
     <div>

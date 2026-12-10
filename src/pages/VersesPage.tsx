@@ -6,6 +6,7 @@ import { toPersianDigits } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
 import { EmptyState } from '../components/illustrations/EmptyState'
 import type { DailyVerse } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 // دفتر ابیات — every daily verse, with its weekday and Shamsi date, for
 // re-reading and self-testing (practice mode hides the second hemistich
@@ -42,7 +43,7 @@ export function VersesPage() {
     setRevealed((prev) => new Set(prev).add(id))
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page" dir="rtl">

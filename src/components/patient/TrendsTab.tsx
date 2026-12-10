@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { listLabEntries } from '../../lib/api/labs'
 import { toShamsi } from '../../lib/shamsi'
 import type { LabEntry } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -33,7 +34,7 @@ export function TrendsTab({ patientId }: Props) {
     [entries, selectedTest]
   )
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
   if (tests.length === 0) return <p className="empty-state">Add labs to see trends.</p>
 
   return (

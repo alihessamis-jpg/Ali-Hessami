@@ -32,6 +32,7 @@ import type {
   MistakeReason,
   PatientCaseVignette,
 } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 type PracticeMode = 'chapter' | 'random' | 'mock'
 
@@ -379,7 +380,7 @@ export function ReviewPage() {
     setRevealed(true)
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
   if (error) return <p className="form-error">{error}</p>
 
   if (cards.length === 0) {

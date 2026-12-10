@@ -42,6 +42,7 @@ import type {
   Vaccination,
 } from '../../types/domain'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -356,7 +357,7 @@ export function TimelineTab({ patientId }: Props) {
     [sorted, activeCategory]
   )
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
   if (error) return <p className="form-error">{error}</p>
 
   return (

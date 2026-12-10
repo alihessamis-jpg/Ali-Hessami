@@ -12,6 +12,7 @@ import { localIsoDate } from '../lib/dailyVerse'
 import { formatAge } from '../lib/patientAge'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
+import { NephronLoader } from '../components/NephronLoader'
 
 // Discharge summary (/patients/:id/discharge): a draft built from the chart,
 // every section editable, printed on one page. Edits are kept on this device
@@ -148,7 +149,7 @@ export function DischargeSummaryPage() {
   if (!input || !draft) {
     return (
       <div className="np-page ds-page">
-        <p className="np-small">Loading…</p>
+        <NephronLoader compact />
       </div>
     )
   }

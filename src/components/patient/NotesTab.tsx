@@ -6,6 +6,7 @@ import { toShamsi } from '../../lib/shamsi'
 import { isOfflineError, queueOp } from '../../lib/offlineOutbox'
 import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import type { Patient, ProgressNote } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -171,7 +172,7 @@ export function NotesTab({ patientId, onPatientUpdated }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : notes.length === 0 ? (
         <p className="empty-state">No progress notes yet.</p>
       ) : (

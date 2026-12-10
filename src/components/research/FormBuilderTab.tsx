@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { addResearchField, deleteResearchField, listResearchFields } from '../../lib/api/research'
 import type { ResearchField, ResearchFieldType } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 const FIELD_TYPES: ResearchFieldType[] = [
   'Text',
@@ -104,7 +105,7 @@ export function FormBuilderTab({ projectId }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : fields.length === 0 ? (
         <p className="empty-state">No fields defined yet.</p>
       ) : (

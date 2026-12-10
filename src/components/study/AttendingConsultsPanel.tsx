@@ -10,6 +10,7 @@ import { listPatients } from '../../lib/api/patients'
 import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { AttendingConsult, AttendingConsultDraft, ConsultSetting, Patient } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -247,7 +248,7 @@ export function AttendingConsultsPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : visibleConsults.length === 0 ? (
         <p className="empty-state">No consults logged yet.</p>
       ) : (

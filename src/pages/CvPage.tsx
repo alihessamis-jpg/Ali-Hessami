@@ -7,6 +7,7 @@ import { groupAcademicActivities, summarizeCaseLog } from '../lib/cvBuilder'
 import { toShamsi } from '../lib/shamsi'
 import type { AcademicActivity, CaseLogEntry, ResearchProject } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { NephronLoader } from '../components/NephronLoader'
 
 const STATUS_LABEL: Record<string, string> = {
   planned: 'Planned',
@@ -47,7 +48,7 @@ export function CvPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   const activityGroups = groupAcademicActivities(activities)
   const caseLogSummary = summarizeCaseLog(caseLog)

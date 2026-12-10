@@ -28,6 +28,7 @@ import { useAuth } from '../context/AuthContext'
 import { AcademyIcon, BookIcon, CalendarIcon, FlashcardsIcon } from '../components/icons'
 import { EmptyState } from '../components/illustrations/EmptyState'
 import type { AcademyCard, AcademyProgress, AcademyTopic, DailyVerse, Flashcard, LibraryCard, ReadingItem, ReviewCheckpointKey } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 // the chart library loads in the background, after the page is on screen
 const StudyPlanCard = lazyPage(() => import('../components/StudyPlanCard'), 'StudyPlanCard')
@@ -378,7 +379,7 @@ export function TodayPage() {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

@@ -11,6 +11,7 @@ import { TodayPage } from './pages/TodayPage'
 import { PatientsListPage } from './pages/PatientsListPage'
 import { PatientDetailPage } from './pages/PatientDetailPage'
 import { lazyPage, prefetchPages } from './lib/lazyPage'
+import { NephronLoader } from './components/NephronLoader'
 
 const VersesPage = lazyPage(() => import('./pages/VersesPage'), 'VersesPage')
 const DailyCasePage = lazyPage(() => import('./pages/DailyCasePage'), 'DailyCasePage')
@@ -52,7 +53,7 @@ function protect(element: ReactElement) {
 }
 
 function PageLoading() {
-  return <p className="page-loading">Loading…</p>
+  return <NephronLoader />
 }
 
 export function App() {

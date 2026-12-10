@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listResearchFields, listResearchRecords } from '../../lib/api/research'
 import type { ResearchField, ResearchRecord } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   projectId: string
@@ -23,7 +24,7 @@ export function AnalyticsTab({ projectId }: Props) {
       .finally(() => setLoading(false))
   }, [projectId])
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
   if (records.length === 0) return <p className="empty-state">No data collected yet.</p>
 
   return (

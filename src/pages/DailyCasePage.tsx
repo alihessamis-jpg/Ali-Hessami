@@ -25,6 +25,7 @@ import { shamsiWeekdayLabel } from '../lib/dailyVerse'
 import { toPersianDigits } from '../lib/shamsi'
 import { CaseFigure, CaseText, DifficultyPill, LabTable, ScoreRing, SourceCard } from '../components/dailyCase/CaseParts'
 import type { CaseAttempt, CaseStage, DailyCase, StageResponse } from '../types/dailyCase'
+import { NephronLoader } from '../components/NephronLoader'
 
 const stripCites = (s: string) => s.replace(/\s*\[S\d+(?:\s*[,،]\s*S\d+)*\]/g, '')
 
@@ -144,7 +145,7 @@ export function DailyCasePage() {
     setAttempt(saved)
   }
 
-  if (loading && !c) return <p className="np-page">Loading…</p>
+  if (loading && !c) return <NephronLoader />
   if (error && !c) return <p className="np-page form-error">{error}</p>
   if (!c) return null
 

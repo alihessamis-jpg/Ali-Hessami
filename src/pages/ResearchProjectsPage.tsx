@@ -6,6 +6,7 @@ import { matchesSearch } from '../lib/textFilter'
 import { ResearchIcon } from '../components/icons'
 import type { ResearchProject } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { NephronLoader } from '../components/NephronLoader'
 
 const STAGES = [
   { label: 'Proposal', detail: 'Question, design, sample size' },
@@ -118,7 +119,7 @@ export function ResearchProjectsPage() {
 
       <div className="np-grid2">
         {loading ? (
-          <p>Loading…</p>
+          <NephronLoader compact />
         ) : filtered.length === 0 ? (
           <section
             className="np-card np-fade"
