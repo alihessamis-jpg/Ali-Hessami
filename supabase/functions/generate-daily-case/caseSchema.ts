@@ -229,13 +229,30 @@ export const NOT_FOUND_FA = 'در منابع Nephron یافت نشد'
 export const UNSOURCED_FA = 'منبع در Nephron یافت نشد'
 const CITE_RE = /\[(S\d+(?:\s*[,،]\s*S\d+)*)\]/g
 
+/**
+ * Engines in plain-JSON mode (Groq's json_object) don't follow the schema
+ * strictly and sometimes return an object or array where a string belongs
+ * (e.g. learning_points: [{"point": "… [S2]"}]). Reduce such a value to its
+ * text instead of crashing on it.
+ */
+export function asText(v: unknown): string {
+  if (typeof v === 'string') return v
+  if (v == null) return ''
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(' ')
+  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).map(asText).filter(Boolean).join(' — ')
+  return ''
+}
+
+const textList = (v: unknown): string[] => (Array.isArray(v) ? v.map(asText).filter((x) => x.trim()) : [])
+
 export function citedIds(text: string): string[] {
   const out: string[] = []
-  for (const m of text.matchAll(CITE_RE)) out.push(...m[1].split(/[,،]/).map((x) => x.trim()))
+  for (const m of asText(text).matchAll(CITE_RE)) out.push(...m[1].split(/[,،]/).map((x) => x.trim()))
   return out
 }
 
-const hasCiteOrNotFound = (s: string) => citedIds(s).length > 0 || s.includes('یافت نشد')
+const hasCiteOrNotFound = (s: unknown) => citedIds(asText(s)).length > 0 || asText(s).includes('یافت نشد')
 
 /** Per-stage rules, shared by the half-case and whole-case checks. Normalises in place. */
 function validateStage(s: CaseStage, i: number, expectedKey: string, figureIds: Set<string>, errs: string[]): void {
@@ -245,6 +262,17 @@ function validateStage(s: CaseStage, i: number, expectedKey: string, figureIds: 
     return
   }
   if (s.key !== expectedKey) errs.push(`${where}: key must be "${expectedKey}"`)
+  // coerce text fields an engine returned as objects/arrays
+  if (s.content != null && typeof s.content !== 'string') s.content = asText(s.content)
+  if (s.pearl != null && typeof s.pearl !== 'string') s.pearl = asText(s.pearl)
+  if (s.question && typeof s.question === 'object') {
+    const qq = s.question
+    if (qq.prompt != null && typeof qq.prompt !== 'string') qq.prompt = asText(qq.prompt)
+    if (qq.model_answer != null && typeof qq.model_answer !== 'string') qq.model_answer = asText(qq.model_answer)
+    if (Array.isArray(qq.rubric)) qq.rubric = textList(qq.rubric)
+    if (Array.isArray(qq.hints)) qq.hints = textList(qq.hints)
+    if (Array.isArray(qq.options)) qq.options = qq.options.map(asText)
+  }
   if (!s.content?.trim()) errs.push(`${where}: content is empty`)
   if (!Array.isArray(s.labs)) s.labs = []
   if (!Array.isArray(s.figure_ids)) s.figure_ids = []
@@ -280,6 +308,11 @@ function validateStage(s: CaseStage, i: number, expectedKey: string, figureIds: 
 export function validateCase(c: CaseJson, sourceIds: Set<string>, figureIds: Set<string>): string[] {
   const errs: string[] = []
   if (!c || typeof c !== 'object') return ['output is not an object']
+  for (const k of ['title', 'final_diagnosis', 'summary'] as const) {
+    if (c[k] != null && typeof c[k] !== 'string') c[k] = asText(c[k])
+  }
+  if (Array.isArray(c.learning_points)) c.learning_points = textList(c.learning_points)
+  if (Array.isArray(c.not_found)) c.not_found = textList(c.not_found)
   if (!c.title?.trim()) errs.push('title is empty')
   if (!c.final_diagnosis?.trim()) errs.push('final_diagnosis is empty')
   else if (c.title && c.title.toLowerCase().includes(c.final_diagnosis.toLowerCase().trim())) errs.push('title reveals the final diagnosis; rewrite the title')

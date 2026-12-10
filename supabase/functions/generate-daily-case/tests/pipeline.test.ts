@@ -17,6 +17,7 @@ import {
   UNSOURCED_FA,
   normalizeStages,
   repairCitations,
+  validateCase,
   type CaseJson,
   type CasePart1,
   type CasePart2,
@@ -505,5 +506,41 @@ describe('failure 5 — a spent daily quota waits for the reset instead of 1/5/1
     const { row } = await simulate([soon], { stopOnWait: true })
     expect(Date.parse(row.nextAttemptAt!) - Date.parse('2026-12-02T23:30:00Z')).toBe(BACKOFF_MS[0])
     expect(row.work!.attempt).toBe(1)
+  })
+})
+
+describe('failure 6 — Groq returns objects where text belongs', () => {
+  const ids = new Set(SOURCES.map((s) => s.id))
+  const whole = (over: Partial<CaseJson> = {}): CaseJson => {
+    const p1 = part1()
+    const p2 = part2()
+    return { ...p1, ...p2, stages: [...p1.stages, ...p2.stages], ...over } as CaseJson
+  }
+
+  it('a valid case stays valid', () => {
+    expect(validateCase(whole(), ids, new Set())).toEqual([])
+  })
+
+  it('learning points given as objects are reduced to their text, not a crash', () => {
+    const c = whole({ learning_points: [{ point: 'اول [S1]' }, { text: 'دوم [S2]' }, 'سوم [S3]'] as unknown as string[] })
+    expect(validateCase(c, ids, new Set())).toEqual([])
+    expect(c.learning_points).toEqual(['اول [S1]', 'دوم [S2]', 'سوم [S3]'])
+  })
+
+  it('a pearl / model answer / summary given as an object is reduced to text', () => {
+    const c = whole({ summary: { text: 'خلاصه [S1]' } as unknown as string })
+    c.stages[0].pearl = { text: 'pearl [S1]' } as unknown as string
+    c.stages[1].question.model_answer = ['پاسخ', '[S1]'] as unknown as string
+    c.stages[1].question.rubric = [{ point: 'نکته' }] as unknown as string[]
+    expect(validateCase(c, ids, new Set())).toEqual([])
+    expect(c.stages[0].pearl).toBe('pearl [S1]')
+    expect(c.stages[1].question.model_answer).toBe('پاسخ [S1]')
+    expect(c.stages[1].question.rubric).toEqual(['نکته'])
+    expect(c.summary).toBe('خلاصه [S1]')
+  })
+
+  it('an object learning point without a citation is reported, not thrown', () => {
+    const c = whole({ learning_points: [{ point: 'بدون منبع' }, 'دوم [S2]', 'سوم [S3]'] as unknown as string[] })
+    expect(validateCase(c, ids, new Set())).toEqual(['learning_points[0] has no [S#] citation'])
   })
 })
