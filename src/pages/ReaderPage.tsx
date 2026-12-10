@@ -39,7 +39,6 @@ import { parseSections, estimateMinutesLeft } from '../lib/libraryNote'
 import { DEFAULT_REQUEST_RETENTION, scheduleFsrs, isCardMastered } from '../lib/fsrs'
 import { getUserSettings } from '../lib/api/settings'
 import { AcademyIcon, CalendarIcon, PatientsIcon, QuizIcon } from '../components/icons'
-import { HeroScene } from '../components/hero/HeroScene'
 import { requestChapterSuggestions } from '../lib/api/aiSuggestions'
 import {
   approveBoardQuestionSuggestion,
@@ -54,6 +53,7 @@ import { STUDY_CHIPS } from '../components/assistant/AssistantChat'
 import { TranslatedChapter } from '../components/library/TranslatedChapter'
 import { ReadingGoalBar } from '../components/library/ReadingGoalBar'
 import { FocusBar } from '../components/library/FocusBar'
+import { getBookCover } from '../lib/bookCovers'
 import { localIsoDate } from '../lib/dailyVerse'
 import { targetsForWeek, weekIndexFor } from '../lib/studyPlan'
 import { buildChapterExport, chapterExportFileName, shareOrDownloadText } from '../lib/chapterExport'
@@ -189,16 +189,22 @@ export function ReaderPage() {
   const navigate = useNavigate()
   const [chapter, setChapter] = useState<LibraryChapter | null>(null)
   const [bookTitle, setBookTitle] = useState<string | null>(null)
+  const [bookCover, setBookCover] = useState<string | null>(null)
   const chapterBookId = chapter?.bookId ?? null
   useEffect(() => {
     if (!chapterBookId) return
     let cancelled = false
     getLibraryBook(chapterBookId)
       .then((book) => {
-        if (!cancelled) setBookTitle(book ? [book.title, book.edition].filter(Boolean).join(' · ') : null)
+        if (cancelled) return
+        setBookTitle(book ? [book.title, book.edition].filter(Boolean).join(' · ') : null)
+        setBookCover(book ? getBookCover(book.title) : null)
       })
       .catch(() => {
-        if (!cancelled) setBookTitle(null)
+        if (!cancelled) {
+          setBookTitle(null)
+          setBookCover(null)
+        }
       })
     return () => {
       cancelled = true
@@ -918,20 +924,15 @@ export function ReaderPage() {
       )}
       <div className="rd">
         <header className="rhead np-fade">
-          {bookTitle && (
-            <div className="rd-book-title" dir="auto" title={bookTitle}>
-              📘 {bookTitle}
-            </div>
-          )}
-          <div className="crumb" style={{ justifyContent: 'space-between', width: '100%' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="rh-top">
+            <nav className="crumb" aria-label="Breadcrumb">
               <Link to="/academy">Library</Link>
               <span>›</span>
               <span>
                 Part {chapter.partRoman} · {chapter.partTitle}
               </span>
-            </span>
-            <span>
+            </nav>
+            <div className="rh-actions">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -952,16 +953,14 @@ export function ReaderPage() {
               >
                 {importing ? 'Importing…' : 'Import note'}
               </button>
-              {noteFigures.length > 0 && (
+              {noteFigures.length > 0 && missingFigures.length > 0 && (
                 <button
                   type="button"
                   className="np-btn ghost sm"
-                  disabled={missingFigures.length === 0}
                   onClick={() => setFigurePanelOpen((v) => !v)}
-                  title={missingFigures.length === 0 ? 'Every figure in this chapter has an image' : 'Upload the missing figure images one by one'}
-                  style={{ marginInlineStart: 8 }}
+                  title="Upload the missing figure images one by one"
                 >
-                  Add figure images{missingFigures.length > 0 ? ` (${missingFigures.length})` : ''}
+                  Add figure images ({missingFigures.length})
                 </button>
               )}
               <button
@@ -970,42 +969,64 @@ export function ReaderPage() {
                 disabled={suggesting}
                 onClick={() => void handleSuggestWithAi()}
                 title="Generate AI-suggested questions/flashcards/high-yield points for this chapter -- all go to review before counting anywhere"
-                style={{ marginInlineStart: 8 }}
               >
                 {suggesting ? 'Generating…' : 'Suggest with AI'}
               </button>
-            </span>
+            </div>
           </div>
-          <div className="rhead-title">
-            <HeroScene scene="microvilli" page="reader" className="hero-scene" opacity={0.35} />
-            <div className="hero-scrim-light" />
-            <span
-              style={{
-                position: 'relative',
-                zIndex: 2,
-                width: 56,
-                height: 56,
-                borderRadius: 16,
-                background: 'var(--navy-800)',
-                color: '#fff',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                lineHeight: 1,
-              }}
-            >
-              <span style={{ fontSize: 9, color: '#A9C6FF', fontWeight: 700, letterSpacing: '.08em' }}>CH</span>
-              <b style={{ fontSize: 20 }}>{chapter.chapterNumber}</b>
-            </span>
-            <h1 style={{ position: 'relative', zIndex: 2 }}>{chapter.title}</h1>
+          <div className="rh-hero">
+            {bookCover && <img className="rh-cover" src={bookCover} alt={bookTitle ?? ''} />}
+            <div className="rh-id">
+              {bookTitle && (
+                <div className="rh-book" dir="auto" title={bookTitle}>
+                  {bookTitle}
+                </div>
+              )}
+              <span className="rh-ch">CH {chapter.chapterNumber}</span>
+              <h1>{chapter.title}</h1>
+              <div className="rmeta">
+                {chapter.startPage != null && chapter.endPage != null && (
+                  <span className="chip2">
+                    p. {chapter.startPage}–{chapter.endPage} · {chapter.pages} pp
+                  </span>
+                )}
+                <span className="chip2">
+                  <CalendarIcon width={14} height={14} />≈ {minutesLeft} min left
+                </span>
+                {approvedCards.length > 0 && (
+                  <span className="chip2" style={{ color: '#5131B5', borderColor: '#E2D9FB' }}>
+                    <QuizIcon width={14} height={14} />
+                    {approvedCards.length} cards · {dueCount} due
+                  </span>
+                )}
+                {suggestedCount > 0 && (
+                  <span className="chip2" style={{ color: '#5131B5', borderColor: '#E2D9FB' }}>
+                    {suggestedCount} suggested · {approvedCards.length} approved
+                  </span>
+                )}
+                {pendingQuestions.length > 0 && (
+                  <span className="chip2" style={{ color: '#93590B', borderColor: '#F3E0B8' }}>
+                    {pendingQuestions.length} AI question{pendingQuestions.length > 1 ? 's' : ''} awaiting review
+                  </span>
+                )}
+                {masteryPct != null && (
+                  <span className="chip2" style={{ color: '#17663A', borderColor: '#CDEBD9' }}>
+                    Mastery {masteryPct}%
+                  </span>
+                )}
+                {chapter.noteFormat && (
+                  <span className="chip2" style={{ color: '#0B6670', borderColor: '#CDEBE7' }}>
+                    Imported note · {chapter.language ?? 'fa'}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="pc-ai-chips reader" dir="rtl">
+          <div className="pc-ai-chips reader rh-ai" dir="rtl">
             {chapter.language === 'en' && (
               <button
                 type="button"
-                className="pc-ai-chip"
+                className="pc-ai-chip wide"
                 onClick={() => openAssistant({ mode: 'study', chapterId: chapter.id, prompt: TRANSLATE_CHAPTER_PROMPT, autoSend: true })}
               >
                 🔤 ترجمهٔ فارسی بخش‌به‌بخش
@@ -1022,61 +1043,29 @@ export function ReaderPage() {
               </button>
             ))}
           </div>
-          <div className="rmeta">
-            <span className="chip2">
-              p. {chapter.startPage}–{chapter.endPage} · {chapter.pages} pp
-            </span>
-            <span className="chip2">
-              <CalendarIcon width={14} height={14} />≈ {minutesLeft} min left
-            </span>
-            {approvedCards.length > 0 && (
-              <span className="chip2" style={{ color: '#5131B5', borderColor: '#E2D9FB' }}>
-                <QuizIcon width={14} height={14} />
-                {approvedCards.length} cards · {dueCount} due
-              </span>
+          <div className="rh-tools">
+            <button type="button" className="rd-focus-btn np-fa" onClick={() => setFocusMode(true)}>
+              🎯 حالت تمرکز
+            </button>
+            {chapter.language === 'en' && (
+              <div className="seg rd-lang" role="group" aria-label="Language">
+                <button type="button" className={!viewFa ? 'on' : ''} onClick={() => setViewFa(false)}>
+                  English
+                </button>
+                <button type="button" className={viewFa ? 'on' : ''} onClick={() => setViewFa(true)}>
+                  فارسی (راست‌چین)
+                </button>
+              </div>
             )}
-            {suggestedCount > 0 && (
-              <span className="chip2" style={{ color: '#5131B5', borderColor: '#E2D9FB' }}>
-                {suggestedCount} suggested · {approvedCards.length} approved
-              </span>
-            )}
-            {pendingQuestions.length > 0 && (
-              <span className="chip2" style={{ color: '#93590B', borderColor: '#F3E0B8' }}>
-                {pendingQuestions.length} AI question{pendingQuestions.length > 1 ? 's' : ''} awaiting review
-              </span>
-            )}
-            {masteryPct != null && (
-              <span className="chip2" style={{ color: '#17663A', borderColor: '#CDEBD9' }}>
-                Mastery {masteryPct}%
-              </span>
-            )}
-            {chapter.noteFormat && (
-              <span className="chip2" style={{ color: '#0B6670', borderColor: '#CDEBE7' }}>
-                Imported note · {chapter.language ?? 'fa'}
-              </span>
-            )}
-          </div>
-          {chapter.language === 'en' && (
-            <div className="seg rd-lang" role="group" aria-label="Language">
-              <button type="button" className={!viewFa ? 'on' : ''} onClick={() => setViewFa(false)}>
-                English
+            <div className="rd-size" role="group" aria-label="Text size">
+              <button type="button" onClick={() => changeTextScale(-0.1)} disabled={textScale <= TEXT_SCALE_MIN} aria-label="Smaller text">
+                A−
               </button>
-              <button type="button" className={viewFa ? 'on' : ''} onClick={() => setViewFa(true)}>
-                فارسی (راست‌چین)
+              <span>{Math.round(textScale * 100)}%</span>
+              <button type="button" onClick={() => changeTextScale(0.1)} disabled={textScale >= TEXT_SCALE_MAX} aria-label="Larger text">
+                A+
               </button>
             </div>
-          )}
-          <button type="button" className="rd-focus-btn np-fa" onClick={() => setFocusMode(true)}>
-            🎯 حالت تمرکز
-          </button>
-          <div className="rd-size" role="group" aria-label="Text size">
-            <button type="button" onClick={() => changeTextScale(-0.1)} disabled={textScale <= TEXT_SCALE_MIN} aria-label="Smaller text">
-              A−
-            </button>
-            <span>{Math.round(textScale * 100)}%</span>
-            <button type="button" onClick={() => changeTextScale(0.1)} disabled={textScale >= TEXT_SCALE_MAX} aria-label="Larger text">
-              A+
-            </button>
           </div>
           <div className="prog" aria-label={`${activeReadingPct}% read`}>
             <i style={{ width: `${activeReadingPct}%` }} />
