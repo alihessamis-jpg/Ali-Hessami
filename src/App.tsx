@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { Suspense, useEffect, type ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
@@ -8,50 +8,58 @@ import { OfflineFileViewer } from './components/OfflineFileViewer'
 import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { TodayPage } from './pages/TodayPage'
-import { VersesPage } from './pages/VersesPage'
-import { DailyCasePage } from './pages/DailyCasePage'
-import { DailyCaseArchivePage } from './pages/DailyCaseArchivePage'
 import { PatientsListPage } from './pages/PatientsListPage'
 import { PatientDetailPage } from './pages/PatientDetailPage'
-import { HistoryWizardPage } from './pages/HistoryWizardPage'
-import { QuickAkiEntryPage } from './pages/QuickAkiEntryPage'
-import { HandoffPage } from './pages/HandoffPage'
-import { WeeklyReportPage } from './pages/WeeklyReportPage'
-import { CaseLogPage } from './pages/CaseLogPage'
-import { AcademicActivityPage } from './pages/AcademicActivityPage'
-import { ReferencePage } from './pages/ReferencePage'
-import { CalculatorsPage } from './pages/CalculatorsPage'
-import { ChecklistsPage } from './pages/ChecklistsPage'
-import { AcademyTopicPage } from './pages/AcademyTopicPage'
-import { LibraryPage } from './pages/LibraryPage'
-import { ReaderPage } from './pages/ReaderPage'
-import { ReviewPage } from './pages/ReviewPage'
-import { PracticePage } from './pages/PracticePage'
-import { MistakesPage } from './pages/MistakesPage'
-import { ChapterStatsPage } from './pages/ChapterStatsPage'
-import { ExamPlanPage } from './pages/ExamPlanPage'
-import { HighYieldPage } from './pages/HighYieldPage'
-import { StudyHubPage } from './pages/StudyHubPage'
-import { BoardReadinessPage } from './pages/BoardReadinessPage'
-import { NewPersonalCasePage } from './pages/NewPersonalCasePage'
-import { ResearchProjectsPage } from './pages/ResearchProjectsPage'
-import { ResearchProjectPage } from './pages/ResearchProjectPage'
-import { ThesisFormPage } from './pages/ThesisFormPage'
-import { ExportPage } from './pages/ExportPage'
-import { CvPage } from './pages/CvPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { AssistantPage } from './pages/AssistantPage'
+import { lazyPage, prefetchPages } from './lib/lazyPage'
+
+const VersesPage = lazyPage(() => import('./pages/VersesPage'), 'VersesPage')
+const DailyCasePage = lazyPage(() => import('./pages/DailyCasePage'), 'DailyCasePage')
+const DailyCaseArchivePage = lazyPage(() => import('./pages/DailyCaseArchivePage'), 'DailyCaseArchivePage')
+const HistoryWizardPage = lazyPage(() => import('./pages/HistoryWizardPage'), 'HistoryWizardPage')
+const QuickAkiEntryPage = lazyPage(() => import('./pages/QuickAkiEntryPage'), 'QuickAkiEntryPage')
+const HandoffPage = lazyPage(() => import('./pages/HandoffPage'), 'HandoffPage')
+const WeeklyReportPage = lazyPage(() => import('./pages/WeeklyReportPage'), 'WeeklyReportPage')
+const CaseLogPage = lazyPage(() => import('./pages/CaseLogPage'), 'CaseLogPage')
+const AcademicActivityPage = lazyPage(() => import('./pages/AcademicActivityPage'), 'AcademicActivityPage')
+const ReferencePage = lazyPage(() => import('./pages/ReferencePage'), 'ReferencePage')
+const CalculatorsPage = lazyPage(() => import('./pages/CalculatorsPage'), 'CalculatorsPage')
+const ChecklistsPage = lazyPage(() => import('./pages/ChecklistsPage'), 'ChecklistsPage')
+const AcademyTopicPage = lazyPage(() => import('./pages/AcademyTopicPage'), 'AcademyTopicPage')
+const LibraryPage = lazyPage(() => import('./pages/LibraryPage'), 'LibraryPage')
+const ReaderPage = lazyPage(() => import('./pages/ReaderPage'), 'ReaderPage')
+const ReviewPage = lazyPage(() => import('./pages/ReviewPage'), 'ReviewPage')
+const PracticePage = lazyPage(() => import('./pages/PracticePage'), 'PracticePage')
+const MistakesPage = lazyPage(() => import('./pages/MistakesPage'), 'MistakesPage')
+const ChapterStatsPage = lazyPage(() => import('./pages/ChapterStatsPage'), 'ChapterStatsPage')
+const ExamPlanPage = lazyPage(() => import('./pages/ExamPlanPage'), 'ExamPlanPage')
+const HighYieldPage = lazyPage(() => import('./pages/HighYieldPage'), 'HighYieldPage')
+const StudyHubPage = lazyPage(() => import('./pages/StudyHubPage'), 'StudyHubPage')
+const BoardReadinessPage = lazyPage(() => import('./pages/BoardReadinessPage'), 'BoardReadinessPage')
+const NewPersonalCasePage = lazyPage(() => import('./pages/NewPersonalCasePage'), 'NewPersonalCasePage')
+const ResearchProjectsPage = lazyPage(() => import('./pages/ResearchProjectsPage'), 'ResearchProjectsPage')
+const ResearchProjectPage = lazyPage(() => import('./pages/ResearchProjectPage'), 'ResearchProjectPage')
+const ThesisFormPage = lazyPage(() => import('./pages/ThesisFormPage'), 'ThesisFormPage')
+const ExportPage = lazyPage(() => import('./pages/ExportPage'), 'ExportPage')
+const CvPage = lazyPage(() => import('./pages/CvPage'), 'CvPage')
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage')
+const AssistantPage = lazyPage(() => import('./pages/AssistantPage'), 'AssistantPage')
 
 function protect(element: ReactElement) {
   return <RequireAuth>{element}</RequireAuth>
 }
 
+function PageLoading() {
+  return <p className="page-loading">Loading…</p>
+}
+
 export function App() {
+  useEffect(() => prefetchPages(), [])
   return (
     <AuthProvider>
       <OverflowDebugPanel />
       <OfflineFileViewer />
       <Layout>
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={protect(<DashboardPage />)} />
@@ -92,6 +100,7 @@ export function App() {
           <Route path="/settings" element={protect(<SettingsPage />)} />
           <Route path="/assistant" element={protect(<AssistantPage />)} />
         </Routes>
+        </Suspense>
       </Layout>
     </AuthProvider>
   )

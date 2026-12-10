@@ -12163,3 +12163,6 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
     background-position: right 9px center;
   }
 }
+
+/* shown for a moment while a page's file loads (route code splitting) */
+.page-loading { padding: 24px 16px; color: var(--text-muted, #64748b); font-size: 14px; }

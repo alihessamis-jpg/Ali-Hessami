@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { listMedications } from '../../lib/api/medications'
 import { listProgressNotes } from '../../lib/api/notes'
 import { listImagingEntries } from '../../lib/api/imaging'
@@ -14,7 +14,7 @@ import { computePatientAlerts, type AlertSeverity } from '../../lib/patientAlert
 import { isUnderlyingDiseaseDuplicate } from '../../lib/clinicalFlags'
 import { getLabReferenceRange } from '../../lib/labReferenceRanges'
 import { toShamsi } from '../../lib/shamsi'
-import { KidneyFunctionTrend } from './KidneyFunctionTrend'
+import { lazyPage } from '../../lib/lazyPage'
 import { LinkedTopicsWidget } from './LinkedTopicsWidget'
 import { LabsIcon, NotesIcon, MedicationsIcon, ImagingIcon, DocumentIcon, RemindersIcon } from '../icons'
 import type { Tab } from '../../pages/PatientDetailPage'
@@ -30,6 +30,9 @@ import type {
   UrineOutputEntry,
   Vaccination,
 } from '../../types/domain'
+
+// the chart library loads in the background, after the page is on screen
+const KidneyFunctionTrend = lazyPage(() => import('./KidneyFunctionTrend'), 'KidneyFunctionTrend')
 
 interface Props {
   patientId: string
@@ -414,7 +417,9 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
         </div>
       </section>
 
-      <KidneyFunctionTrend labEntries={labEntries} patient={patient} />
+      <Suspense fallback={null}>
+        <KidneyFunctionTrend labEntries={labEntries} patient={patient} />
+      </Suspense>
 
       {emptySections.length > 0 && (
         <section className="np-card np-fade pc-wide" style={{ animationDelay: '.26s' }}>

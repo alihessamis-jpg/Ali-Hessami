@@ -67,6 +67,18 @@ function activity(): NetActivity {
   return window.__nephronNet
 }
 
+/** Counts a non-Supabase load (e.g. a page's code file) as network activity,
+ *  so the offline-prep crawler waits for it before moving on. */
+export function trackActivity<T>(p: Promise<T>): Promise<T> {
+  const net = activity()
+  net.inflight++
+  net.lastActivity = Date.now()
+  return p.finally(() => {
+    net.inflight--
+    net.lastActivity = Date.now()
+  })
+}
+
 // Lets the UI show "showing saved data" when a page was served from cache.
 export const OFFLINE_SERVED_EVENT = 'nephron:served-from-cache'
 

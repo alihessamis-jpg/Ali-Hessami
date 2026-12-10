@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { getPatient, markPatientExpired, readmitPatient, updatePatient } from '../lib/api/patients'
@@ -11,22 +11,7 @@ import { schwartzEGFR } from '../lib/formulas'
 import { isUnderlyingDiseaseDuplicate } from '../lib/clinicalFlags'
 import { toShamsi } from '../lib/shamsi'
 import { OverviewTab } from '../components/patient/OverviewTab'
-import { AssessmentTab } from '../components/patient/AssessmentTab'
-import { LabsTab } from '../components/patient/LabsTab'
-import { TrendsTab } from '../components/patient/TrendsTab'
-import { NotesTab } from '../components/patient/NotesTab'
-import { MedicationsTab } from '../components/patient/MedicationsTab'
-import { ImagingTab } from '../components/patient/ImagingTab'
-import { RemindersTab } from '../components/patient/RemindersTab'
-import { DocumentTab } from '../components/patient/DocumentTab'
-import { UrineOutputTab } from '../components/patient/UrineOutputTab'
-import { NephroticSyndromeTab } from '../components/patient/NephroticSyndromeTab'
-import { GrowthTab } from '../components/patient/GrowthTab'
-import { FollowUpTab } from '../components/patient/FollowUpTab'
-import { DialysisTab } from '../components/patient/DialysisTab'
-import { VaccinationTab } from '../components/patient/VaccinationTab'
-import { LusStudyTab } from '../components/patient/LusStudyTab'
-import { TimelineTab } from '../components/patient/TimelineTab'
+import { lazyPage } from '../lib/lazyPage'
 import { AddToChartSheet } from '../components/patient/AddToChartSheet'
 import {
   AssessmentIcon,
@@ -51,6 +36,25 @@ import { SparkleIcon } from '../components/icons'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { PATIENT_CHIPS } from '../components/assistant/AssistantChat'
 import type { ComponentType, SVGProps } from 'react'
+
+
+// tabs other than Overview load their code the first time they're opened
+const AssessmentTab = lazyPage(() => import('../components/patient/AssessmentTab'), 'AssessmentTab')
+const LabsTab = lazyPage(() => import('../components/patient/LabsTab'), 'LabsTab')
+const TrendsTab = lazyPage(() => import('../components/patient/TrendsTab'), 'TrendsTab')
+const NotesTab = lazyPage(() => import('../components/patient/NotesTab'), 'NotesTab')
+const MedicationsTab = lazyPage(() => import('../components/patient/MedicationsTab'), 'MedicationsTab')
+const ImagingTab = lazyPage(() => import('../components/patient/ImagingTab'), 'ImagingTab')
+const RemindersTab = lazyPage(() => import('../components/patient/RemindersTab'), 'RemindersTab')
+const DocumentTab = lazyPage(() => import('../components/patient/DocumentTab'), 'DocumentTab')
+const UrineOutputTab = lazyPage(() => import('../components/patient/UrineOutputTab'), 'UrineOutputTab')
+const NephroticSyndromeTab = lazyPage(() => import('../components/patient/NephroticSyndromeTab'), 'NephroticSyndromeTab')
+const GrowthTab = lazyPage(() => import('../components/patient/GrowthTab'), 'GrowthTab')
+const FollowUpTab = lazyPage(() => import('../components/patient/FollowUpTab'), 'FollowUpTab')
+const DialysisTab = lazyPage(() => import('../components/patient/DialysisTab'), 'DialysisTab')
+const VaccinationTab = lazyPage(() => import('../components/patient/VaccinationTab'), 'VaccinationTab')
+const LusStudyTab = lazyPage(() => import('../components/patient/LusStudyTab'), 'LusStudyTab')
+const TimelineTab = lazyPage(() => import('../components/patient/TimelineTab'), 'TimelineTab')
 
 export type Tab =
   | 'overview'
@@ -204,6 +208,10 @@ export function PatientDetailPage() {
   }
 
   function renderTab(t: Tab) {
+    return <Suspense fallback={<p className="page-loading">Loading…</p>}>{tabBody(t)}</Suspense>
+  }
+
+  function tabBody(t: Tab) {
     const pid = id as string
     const p = patient as Patient
     switch (t) {
