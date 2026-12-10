@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import {
   addUrineOutputEntry,
   deleteUrineOutputEntry,
@@ -27,6 +28,7 @@ function emptyDraft() {
 
 export function UrineOutputTab({ patientId, patient }: Props) {
   const [entries, setEntries] = useState<UrineOutputEntry[]>([])
+  const pending = usePendingIds()
   const [recentSurgery, setRecentSurgery] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -156,6 +158,7 @@ export function UrineOutputTab({ patientId, patient }: Props) {
                   <td>
                     {toShamsi(e.recordedAt)}{' '}
                     {new Date(e.recordedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {pending.has(e.id) && <PendingSyncChip />}
                   </td>
                   <td>{e.volumeMl}</td>
                   <td>{e.durationHours}</td>

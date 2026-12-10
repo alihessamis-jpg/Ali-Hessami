@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import { addMedication, deleteMedication, listMedications, updateMedication } from '../../lib/api/medications'
 import type { Medication } from '../../types/domain'
 import { QuickMedEntry } from './QuickMedEntry'
@@ -20,6 +21,7 @@ function renalAdjTone(value: string | null | undefined): 'yes' | 'review' | 'no'
 
 export function MedicationsTab({ patientId }: Props) {
   const [meds, setMeds] = useState<Medication[]>([])
+  const pending = usePendingIds()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState(emptyDraft)
@@ -71,7 +73,7 @@ export function MedicationsTab({ patientId }: Props) {
       const updated = await updateMedication(med.id, {
         active: !med.active,
         stop: med.active ? new Date().toISOString().slice(0, 10) : null,
-      })
+      }, med)
       setMeds((prev) => prev.map((m) => (m.id === med.id ? updated : m)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update')
@@ -138,7 +140,10 @@ export function MedicationsTab({ patientId }: Props) {
               const tone = renalAdjTone(m.renalAdj)
               return (
               <tr key={m.id} style={{ opacity: m.active ? 1 : 0.5 }}>
-                <td>{m.name}</td>
+                <td>
+                  {m.name}
+                  {pending.has(m.id) && <PendingSyncChip />}
+                </td>
                 <td>{m.dose}</td>
                 <td>{m.doseKg != null ? `${m.doseKg} mg/kg` : ''}</td>
                 <td>{m.route}</td>

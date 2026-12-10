@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import { addReminder, deleteReminder, listRemindersForPatient, setReminderDone } from '../../lib/api/reminders'
 import { addFollowUpItem, listFollowUpItems } from '../../lib/api/followUps'
 import { listLabEntries } from '../../lib/api/labs'
@@ -21,6 +22,7 @@ const emptyDraft = { type: 'follow_up' as ReminderType, title: '', note: '', eve
 
 export function RemindersTab({ patientId }: Props) {
   const [reminders, setReminders] = useState<PatientReminder[]>([])
+  const pending = usePendingIds()
   const [labEntries, setLabEntries] = useState<LabEntry[]>([])
   const [settings, setSettings] = useState(DEFAULT_USER_SETTINGS)
   const [loading, setLoading] = useState(true)
@@ -176,6 +178,7 @@ export function RemindersTab({ patientId }: Props) {
                   <td>{TYPE_LABELS[r.type]}</td>
                   <td>
                     {r.title}
+                    {pending.has(r.id) && <PendingSyncChip />}
                     {statuses.map((status, i) => (
                       <div key={i} className={status.cls ?? 'patient-meta'} style={{ marginTop: 4 }}>
                         {status.text}
