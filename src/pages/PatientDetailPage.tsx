@@ -359,6 +359,9 @@ export function PatientDetailPage() {
           <button type="button" className="pd-btn" onClick={() => window.print()}>
             Print
           </button>
+          <Link to={`/patients/${id}/discharge`} className="pd-btn">
+            Discharge summary
+          </Link>
           {(patient.careStatus === 'discharged' || patient.careStatus === 'outpatient') && (
             <button
               type="button"
