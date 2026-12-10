@@ -173,3 +173,17 @@ describe('dictation backup: Groq speech-to-text', () => {
   })
 })
 
+
+describe('consult identifiers (patients not in the list)', () => {
+  it('splits names into tokens, keeps file numbers, ignores junk', async () => {
+    const { extraIdentifierTokens, leaks, scrub } = await import('../../_shared/ai/privacyPolicy.ts')
+    const toks = extraIdentifierTokens(['  آرین محمدی ', '458812', '', 42, null, 'x'])
+    expect(toks.sort()).toEqual(['458812', 'آرین', 'محمدی'].sort())
+    const text = 'بیمار آرین محمدی با شماره پرونده 458812 بستری است'
+    const s = scrub(text, toks)
+    expect(s.hits).toBe(3)
+    expect(leaks(s.text, toks)).toEqual([])
+    expect(extraIdentifierTokens('not a list')).toEqual([])
+    expect(extraIdentifierTokens(Array.from({ length: 50 }, (_, i) => `name${i}`))).toHaveLength(10)
+  })
+})

@@ -77,6 +77,10 @@ export interface AssistantChatProps {
   initialTutor?: boolean
   onConversation?: (id: string) => void
   variant?: 'sheet' | 'page'
+  /** a ready case (e.g. a consult) instead of the chart summary; still shown for review */
+  presetCase?: string | null
+  /** identifiers of a patient not in the patient list, scrubbed by the function */
+  identifiers?: string[]
 }
 
 let keySeq = 0
@@ -94,6 +98,8 @@ export function AssistantChat({
   initialTutor = false,
   onConversation,
   variant = 'sheet',
+  presetCase = null,
+  identifiers,
 }: AssistantChatProps) {
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId)
   const [messages, setMessages] = useState<UiMessage[]>([])
@@ -136,7 +142,7 @@ export function AssistantChat({
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const autoSent = useRef(false)
 
-  const isPatient = mode === 'patient' && !!patientId
+  const isPatient = mode === 'patient' && (!!patientId || presetCase != null)
   const canTutor = mode !== 'patient'
   const tutorOn = canTutor && tutor
   const firstTurn = !conversationId && messages.length === 0
@@ -163,6 +169,11 @@ export function AssistantChat({
   // ---- de-identified case summary for a new patient conversation
   useEffect(() => {
     if (!isPatient || initialConversationId) return
+    if (presetCase != null) {
+      setCaseText(presetCase)
+      setCaseState('ready')
+      return
+    }
     let alive = true
     setCaseState('loading')
     getPatientCaseText(patientId!)
@@ -175,7 +186,7 @@ export function AssistantChat({
     return () => {
       alive = false
     }
-  }, [isPatient, patientId, initialConversationId])
+  }, [isPatient, patientId, initialConversationId, presetCase])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -219,6 +230,7 @@ export function AssistantChat({
             topicId,
             message: q,
             caseText: isPatient && firstTurn ? caseText : null,
+            identifiers: identifiers?.length ? identifiers : undefined,
             tutor: tutorOn,
             debug: import.meta.env.DEV,
           },
@@ -275,7 +287,7 @@ export function AssistantChat({
         abortRef.current = null
       }
     },
-    [busy, isPatient, firstTurn, caseState, conversationId, mode, patientId, chapterId, topicId, caseText, tutorOn, onConversation, voice],
+    [busy, isPatient, firstTurn, caseState, conversationId, mode, patientId, chapterId, topicId, caseText, identifiers, tutorOn, onConversation, voice],
   )
 
   // quick-action from outside (patient chips / «بپرس» on a selection)

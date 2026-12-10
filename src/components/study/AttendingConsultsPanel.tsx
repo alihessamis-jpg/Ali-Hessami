@@ -146,6 +146,9 @@ export function AttendingConsultsPanel() {
         attending gave back. Each entry can become a teaching case, so you can pull up the same approach next
         time you see a similar patient.
       </p>
+      <p className="np-small">
+        <Link to="/consults">Open the Consults section →</Link> side-by-side comparison with the attending and an analysis against your references.
+      </p>
 
       <div className="form-actions" style={{ marginBottom: 16 }}>
         <button

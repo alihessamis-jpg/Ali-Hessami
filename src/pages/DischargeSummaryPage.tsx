@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TextareaHTMLAttributes } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AutoTextarea } from '../components/AutoTextarea'
 import { Link, useParams } from 'react-router-dom'
 import { getPatient } from '../lib/api/patients'
 import { listLabEntries } from '../lib/api/labs'
@@ -66,23 +67,6 @@ function fromChart(input: DischargeInput, dischargeDate: string): Draft {
     followUp: s.followUp.map((line) => line.replace(/\d{4}-\d{2}-\d{2}/g, (d) => fmt(d))).join('\n'),
     instructions: '',
   }
-}
-
-/** Grows with its text (wrapped lines included), so nothing is hidden behind a scrollbar. */
-function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const fit = () => {
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight + 2}px`
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [props.value])
-  return <textarea ref={ref} rows={2} {...props} />
 }
 
 export function DischargeSummaryPage() {

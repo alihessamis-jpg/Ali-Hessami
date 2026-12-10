@@ -18,6 +18,8 @@ const DailyCaseArchivePage = lazyPage(() => import('./pages/DailyCaseArchivePage
 const HistoryWizardPage = lazyPage(() => import('./pages/HistoryWizardPage'), 'HistoryWizardPage')
 const QuickAkiEntryPage = lazyPage(() => import('./pages/QuickAkiEntryPage'), 'QuickAkiEntryPage')
 const DischargeSummaryPage = lazyPage(() => import('./pages/DischargeSummaryPage'), 'DischargeSummaryPage')
+const ConsultsPage = lazyPage(() => import('./pages/ConsultsPage'), 'ConsultsPage')
+const ConsultPage = lazyPage(() => import('./pages/ConsultPage'), 'ConsultPage')
 const HandoffPage = lazyPage(() => import('./pages/HandoffPage'), 'HandoffPage')
 const WeeklyReportPage = lazyPage(() => import('./pages/WeeklyReportPage'), 'WeeklyReportPage')
 const CaseLogPage = lazyPage(() => import('./pages/CaseLogPage'), 'CaseLogPage')
@@ -74,6 +76,8 @@ export function App() {
           <Route path="/patients/:id/discharge" element={protect(<DischargeSummaryPage />)} />
           <Route path="/patients/:id/history" element={protect(<HistoryWizardPage />)} />
           <Route path="/patients/:id" element={protect(<PatientDetailPage />)} />
+          <Route path="/consults" element={protect(<ConsultsPage />)} />
+          <Route path="/consults/:id" element={protect(<ConsultPage />)} />
           <Route path="/case-log" element={protect(<CaseLogPage />)} />
           <Route path="/academic-activity" element={protect(<AcademicActivityPage />)} />
           <Route path="/reference" element={protect(<ReferencePage />)} />

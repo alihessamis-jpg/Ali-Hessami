@@ -59,6 +59,26 @@ export function identifierTokens(p: { name?: string | null; code?: string | null
   if (p.dob) out.push(p.dob) // ISO date as stored
   return [...new Set(out)]
 }
+/**
+ * Identifiers the browser sends for a patient who is not in the patient list
+ * (e.g. a consult from another ward: the name and file number typed on the
+ * consult). Used only to scrub and to run the leak check — never stored with
+ * the message and never forwarded to a provider. Bounded so a request can't
+ * turn this into a large regex workload.
+ */
+export function extraIdentifierTokens(list: unknown): string[] {
+  if (!Array.isArray(list)) return []
+  const out: string[] = []
+  for (const v of list.slice(0, 10)) {
+    if (typeof v !== 'string') continue
+    const s = v.trim().slice(0, 80)
+    if (!s) continue
+    // a file / admission number may be short ("4521"); keep any 3+ digit run
+    if (/^\d{3,}$/.test(s)) out.push(s)
+    else out.push(...identifierTokens({ name: s }))
+  }
+  return [...new Set(out)]
+}
 export function scrub(text: string, tokens: string[]): { text: string; hits: number } {
   let hits = 0
   let out = text

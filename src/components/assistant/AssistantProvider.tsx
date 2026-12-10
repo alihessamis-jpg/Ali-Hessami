@@ -17,6 +17,14 @@ export interface OpenAssistantOptions {
   autoSend?: boolean
   /** start with «حالت استاد» on */
   tutor?: boolean
+  /** a ready case text (consult) instead of the chart summary */
+  presetCase?: string | null
+  /** identifiers of a consult patient not in the patient list (scrubbed server-side) */
+  identifiers?: string[]
+  /** context bar text (display only, never sent) */
+  label?: string | null
+  /** called once a new conversation has been created */
+  onConversation?: (id: string) => void
 }
 
 interface AssistantApi {
@@ -70,8 +78,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       const o: OpenAssistantOptions = { ...base, ...opts }
       if (!o.mode) o.mode = o.patientId ? 'patient' : o.chapterId || o.topicId ? 'study' : 'general'
       const key = Date.now()
-      setSession({ ...o, key, label: null })
-      void contextLabel(o).then((label) => setSession((s) => (s && s.key === key ? { ...s, label } : s)))
+      setSession({ ...o, key, label: o.label ?? null })
+      if (o.label == null) void contextLabel(o).then((label) => setSession((s) => (s && s.key === key ? { ...s, label } : s)))
     },
     [location.pathname],
   )
@@ -140,6 +148,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
                 initialPrompt={session.prompt ?? null}
                 autoSend={session.autoSend}
                 initialTutor={session.tutor}
+                presetCase={session.presetCase ?? null}
+                identifiers={session.identifiers}
+                onConversation={session.onConversation}
               />
             </motion.div>
           </>

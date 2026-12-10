@@ -73,6 +73,9 @@ export interface AskParams {
   topicId?: string | null
   message: string
   caseText?: string | null
+  /** name / file number of a consult patient who isn't in the patient list:
+   *  the function scrubs them out; they are never stored or sent on */
+  identifiers?: string[]
   /** «حالت استاد»: Socratic teaching (ignored in patient mode) */
   tutor?: boolean
   debug?: boolean
