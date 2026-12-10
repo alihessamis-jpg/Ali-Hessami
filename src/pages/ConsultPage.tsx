@@ -11,6 +11,7 @@ import { describeError } from '../lib/debugError'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { AutoTextarea } from '../components/AutoTextarea'
 import type { AttendingConsult, AttendingConsultDraft, Patient } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 // One consult (/consults/:id, or /consults/new[?patientId=]): the case, your
 // opinion, the attending's opinion and the outcome; then a side-by-side
@@ -198,7 +199,7 @@ export function ConsultPage() {
   if (!draft) {
     return (
       <div className="np-page cn-page">
-        <p className="np-small">Loading…</p>
+        <NephronLoader compact />
       </div>
     )
   }

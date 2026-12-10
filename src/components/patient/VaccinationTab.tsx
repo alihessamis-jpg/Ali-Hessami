@@ -6,6 +6,7 @@ import { knownVaccineIsLive, STANDARD_VACCINES } from '../../lib/vaccineReferenc
 import { assessEculizumabChecklist } from '../../lib/eculizumabChecklist'
 import { toShamsi } from '../../lib/shamsi'
 import type { LabEntry, Patient, Vaccination, VaccinationDraft } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -75,7 +76,7 @@ export function VaccinationTab({ patientId, patient }: Props) {
 
   const liveVaccinesGiven = vaccinations.filter((v) => v.isLive)
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
 
   return (
     <div>

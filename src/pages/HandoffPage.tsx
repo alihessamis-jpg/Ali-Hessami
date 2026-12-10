@@ -10,6 +10,7 @@ import { formatAge } from '../lib/patientAge'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
 import type { LabEntry, Medication, Patient, PatientReminder } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 type Scope = 'inpatient' | 'active'
 
@@ -183,7 +184,7 @@ export function HandoffPage() {
       </header>
 
       {error && <p className="form-error">{error}</p>}
-      {!data && !error && <p className="np-small">Loading…</p>}
+      {!data && !error && <NephronLoader compact />}
       {data && rows.length === 0 && <p className="np-small">No {scope === 'inpatient' ? 'inpatients' : 'active patients'} right now.</p>}
 
       <div className="ho-grid">

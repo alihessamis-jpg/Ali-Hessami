@@ -12,6 +12,7 @@ import {
 import { toShamsi } from '../../lib/shamsi'
 import { useAuth } from '../../context/AuthContext'
 import type { PatientDocument } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -119,7 +120,7 @@ export function DocumentTab({ patientId }: Props) {
       </div>
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : documents.length === 0 ? (
         <p className="empty-state">No documents uploaded yet.</p>
       ) : (

@@ -29,6 +29,7 @@ import { ageInMonths, ageInYears } from '../../lib/growth'
 import { listMedications } from '../../lib/api/medications'
 import { DEFAULT_USER_SETTINGS, getUserSettings } from '../../lib/api/settings'
 import type { LabEntry, MicroSusceptibility, Patient } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -763,7 +764,7 @@ export function LabsTab({ patientId, patient }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : entries.length === 0 ? (
         <p className="empty-state">No labs recorded yet.</p>
       ) : (

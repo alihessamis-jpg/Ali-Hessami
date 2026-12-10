@@ -4,6 +4,7 @@ import { getPatient } from '../lib/api/patients'
 import { listLabEntries } from '../lib/api/labs'
 import { addPersonalCase, getPersonalCase, updatePersonalCase } from '../lib/api/personalCases'
 import { getAttendingConsult, markConsultCaseBuilt } from '../lib/api/attendingConsults'
+import { NephronLoader } from '../components/NephronLoader'
 
 interface LabSummarySource {
   test: string
@@ -147,7 +148,7 @@ export function NewPersonalCasePage() {
       )}
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : (
         <form className="soap-form" onSubmit={(e) => void handleSave(e)}>
           <label>

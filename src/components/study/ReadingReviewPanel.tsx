@@ -15,6 +15,7 @@ import { scheduleReview } from '../../lib/srs'
 import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { AcademyTopic, ReadingItem, ReviewCheckpointKey } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 function emptyDraft() {
   return { title: '', source: '', dateRead: new Date().toISOString().slice(0, 10), topicId: '' }
@@ -223,7 +224,7 @@ export function ReadingReviewPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : items.length === 0 ? (
         <p className="empty-state">Nothing logged yet.</p>
       ) : (

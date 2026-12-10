@@ -23,6 +23,7 @@ import type {
   PdPrescriptionDraft,
   PeritonitisOutcome,
 } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -215,7 +216,7 @@ export function DialysisTab({ patientId, patient, onPatientUpdated }: Props) {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
 
   return (
     <div>

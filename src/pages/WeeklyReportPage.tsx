@@ -9,6 +9,7 @@ import { localIsoDate } from '../lib/dailyVerse'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
 import type { LibraryChapter, MistakeReason } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 const REASON_LABEL: Record<MistakeReason, string> = {
   knowledge_gap: "Didn't know it",
@@ -79,7 +80,7 @@ export function WeeklyReportPage() {
   const isCurrentWeek = report ? today >= report.start && today <= report.end : true
 
   if (error) return <p className="form-error">{error}</p>
-  if (!report) return <p className="np-small">Loading…</p>
+  if (!report) return <NephronLoader />
 
   const t: WeekTotals = report.totals
   const p: WeekTotals = report.previous

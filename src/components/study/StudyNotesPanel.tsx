@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { addStudyNote, deleteStudyNote, listStudyNotes } from '../../lib/api/studyNotes'
 import { matchesSearch } from '../../lib/textFilter'
 import type { StudyNote } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 export function StudyNotesPanel() {
   const [notes, setNotes] = useState<StudyNote[]>([])
@@ -59,7 +60,7 @@ export function StudyNotesPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : notes.length === 0 ? (
         <p className="empty-state">No study notes yet.</p>
       ) : (

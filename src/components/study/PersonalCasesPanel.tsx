@@ -4,6 +4,7 @@ import { deletePersonalCase, listPersonalCases } from '../../lib/api/personalCas
 import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { PersonalCase } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 export function PersonalCasesPanel() {
   const [cases, setCases] = useState<PersonalCase[]>([])
@@ -50,7 +51,7 @@ export function PersonalCasesPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : cases.length === 0 ? (
         <p className="empty-state">
           No teaching cases yet. Build one from a patient's page ("Build teaching case from this patient")

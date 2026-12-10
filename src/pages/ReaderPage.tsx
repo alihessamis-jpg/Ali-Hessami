@@ -75,6 +75,7 @@ import type {
   McqOptions,
   Patient,
 } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp)$/i
 
@@ -901,7 +902,7 @@ export function ReaderPage() {
   const masteryPct = approvedCards.length > 0 ? Math.round((masteredCount / approvedCards.length) * 100) : null
 
   if (!id) return null
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
   // Once the chapter has loaded once, a later action failure (import,
   // approve, etc.) is shown as an inline banner below instead of replacing
   // the whole page -- only an error before any chapter ever loaded is fatal.

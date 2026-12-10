@@ -10,6 +10,7 @@ import { hasObstructiveUropathy } from '../../lib/clinicalFlags'
 import { ANURIA_THRESHOLD_ML_KG_HR, OLIGURIA_THRESHOLD_ML_KG_HR, POLYURIA_THRESHOLD_ML_KG_HR, urineOutputRate } from '../../lib/formulas'
 import { toShamsi } from '../../lib/shamsi'
 import type { Patient, UrineOutputEntry } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -134,7 +135,7 @@ export function UrineOutputTab({ patientId, patient }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : entries.length === 0 ? (
         <p className="empty-state">No urine output recorded yet.</p>
       ) : (

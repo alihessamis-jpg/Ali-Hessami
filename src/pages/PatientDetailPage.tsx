@@ -36,6 +36,7 @@ import { SparkleIcon } from '../components/icons'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { PATIENT_CHIPS } from '../components/assistant/AssistantChat'
 import type { ComponentType, SVGProps } from 'react'
+import { NephronLoader } from '../components/NephronLoader'
 
 
 // tabs other than Overview load their code the first time they're opened
@@ -208,7 +209,7 @@ export function PatientDetailPage() {
   }
 
   function renderTab(t: Tab) {
-    return <Suspense fallback={<p className="page-loading">Loading…</p>}>{tabBody(t)}</Suspense>
+    return <Suspense fallback={<NephronLoader compact />}>{tabBody(t)}</Suspense>
   }
 
   function tabBody(t: Tab) {
@@ -254,7 +255,7 @@ export function PatientDetailPage() {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
   if (error) return <p className="form-error">{error}</p>
   if (!patient || !id) return <p>Patient not found.</p>
 

@@ -8,6 +8,7 @@ import { SHAMSI_MONTHS, toPersianDigits } from '../lib/shamsi'
 import { matchesSearch } from '../lib/textFilter'
 import type { Patient } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { NephronLoader } from '../components/NephronLoader'
 
 function dateBadge(iso: string): { day: string; month: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
@@ -253,7 +254,7 @@ export function CaseLogPage() {
           </section>
 
           {loading ? (
-            <p>Loading…</p>
+            <NephronLoader compact />
           ) : entries.length === 0 ? (
             <section className="np-empty np-fade" style={{ animationDelay: '.22s' }}>
               <b style={{ fontSize: 15 }}>No entries yet</b>

@@ -7,6 +7,7 @@ import { DEFAULT_USER_SETTINGS, getUserSettings } from '../../lib/api/settings'
 import { matchingProcedureRule, procedureStatusesFor } from '../../lib/procedureChecks'
 import { toShamsi } from '../../lib/shamsi'
 import type { LabEntry, PatientReminder, ReminderType } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -155,7 +156,7 @@ export function RemindersTab({ patientId }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : reminders.length === 0 ? (
         <p className="empty-state">No reminders yet.</p>
       ) : (

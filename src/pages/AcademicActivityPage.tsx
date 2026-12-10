@@ -12,6 +12,7 @@ import { SHAMSI_MONTHS, toPersianDigits } from '../lib/shamsi'
 import { matchesSearch } from '../lib/textFilter'
 import type { AcademicActivity, AcademicActivityStatus } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { NephronLoader } from '../components/NephronLoader'
 
 const emptyDraft = {
   date: new Date().toISOString().slice(0, 10),
@@ -261,7 +262,7 @@ export function AcademicActivityPage() {
       </div>
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : activities.length === 0 ? (
         <section className="np-empty np-fade">
           <b style={{ fontSize: 15 }}>No academic activity yet</b>

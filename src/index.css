@@ -12273,3 +12273,47 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
 .cn-list > li { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
 .cn-row { width: 100%; box-sizing: border-box; }
 .cn-row:hover { border-color: #c9d5ea; }
+
+/* ── NephronLoader: the splash's looping logo reveal, reused for every
+   loading state. The .sp-* classes and keyframes live in index.html's
+   <style> block; this only sizes and lays it out. ── */
+.nl-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 48px 16px;
+  min-height: 42vh;
+  color: var(--text-muted);
+  font-size: 14px;
+  animation: nl-fade-in 300ms var(--ease-out) both;
+}
+.nl-loader--compact {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px 4px;
+  min-height: 0;
+}
+.nl-badge-box { width: 84px; height: 84px; flex: none; }
+.nl-loader--compact .nl-badge-box { width: 38px; height: 38px; }
+.nl-loader--compact .sp-badge { transform: scale(0.4524); transform-origin: 0 0; }
+.nl-loader--compact .sp-circle { box-shadow: inset 0 0 0 1.5px #c9dcf8; }
+.nl-label { letter-spacing: 0.02em; }
+@keyframes nl-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* reduced motion: show the finished logo, still */
+@media (prefers-reduced-motion: reduce) {
+  .nl-loader, .nl-loader * { animation: none !important; }
+  .nl-loader .sp-dot, .nl-loader .sp-dot2 { display: none; }
+  .nl-loader .sp-line { stroke-dashoffset: 0; }
+  .nl-loader .sp-fill, .nl-loader .sp-flow { opacity: 1; }
+}
+html.force-reduced-motion .nl-loader,
+html.force-reduced-motion .nl-loader * { animation: none !important; }
+html.force-reduced-motion .nl-loader .sp-dot,
+html.force-reduced-motion .nl-loader .sp-dot2 { display: none; }
+html.force-reduced-motion .nl-loader .sp-line { stroke-dashoffset: 0; }
+html.force-reduced-motion .nl-loader .sp-fill,
+html.force-reduced-motion .nl-loader .sp-flow { opacity: 1; }

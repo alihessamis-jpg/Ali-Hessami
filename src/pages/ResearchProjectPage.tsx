@@ -8,6 +8,7 @@ import { AnalyticsTab } from '../components/research/AnalyticsTab'
 import { AnalyticsIcon, DataIcon, FormBuilderIcon, OverviewIcon } from '../components/icons'
 import type { ResearchProject } from '../types/domain'
 import type { ComponentType, SVGProps } from 'react'
+import { NephronLoader } from '../components/NephronLoader'
 
 type Tab = 'overview' | 'form' | 'data' | 'analytics'
 
@@ -32,7 +33,7 @@ export function ResearchProjectPage() {
   }, [id])
 
   if (error) return <p className="form-error">{error}</p>
-  if (!project || !id) return <p>Loading…</p>
+  if (!project || !id) return <NephronLoader />
 
   return (
     <div>

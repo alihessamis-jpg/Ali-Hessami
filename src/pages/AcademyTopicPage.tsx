@@ -58,6 +58,7 @@ import type {
   StudyLink,
 } from '../types/domain'
 import type { CaseDifficulty } from '../types/dailyCase'
+import { NephronLoader } from '../components/NephronLoader'
 
 // A card counts as "learned" once it has survived into at least the third
 // Leitner box (7+ day interval) — used for the mastery % only.
@@ -457,7 +458,7 @@ export function AcademyTopicPage() {
 
   if (!id) return null
   if (error && !topic) return <p className="form-error">{error}</p>
-  if (!topic || !draft) return <p className="np-page">Loading…</p>
+  if (!topic || !draft) return <NephronLoader />
 
   /** Book text and personal blocks (pale blue), with «(Ch.N §M)» linked to the Reader. */
   const rich = (key: string, text: string | null | undefined) =>

@@ -3,6 +3,7 @@ import { addReasoningCase, deleteReasoningCase, listReasoningCases, updateReason
 import { addReadingItemFromQuestion } from '../../lib/api/readingItems'
 import { matchesSearch } from '../../lib/textFilter'
 import type { ReasoningCase } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 const emptyDraft = { title: '', chief: '', history: '', vitals: '', exam: '', labs: '', imaging: '', discussion: '' }
 
@@ -135,7 +136,7 @@ export function ReasoningCasesPanel() {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : cases.length === 0 ? (
         <p className="empty-state">No reasoning cases yet.</p>
       ) : (

@@ -20,6 +20,7 @@ import { NoteBundleImportPanel } from '../components/library/NoteBundleImportPan
 import { BookSwitcher, type LibraryBookStats } from '../components/library/BookSwitcher'
 import { GuidelinesPanel } from '../components/library/GuidelinesPanel'
 import type { BoardQuestion, BoardQuestionAttempt, LibraryBook, LibraryCard, LibraryChapter, ReadingLogEntry } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 type LibraryTab = 'book' | 'topics' | 'guidelines'
 
@@ -299,7 +300,7 @@ export function LibraryPage() {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
   if (error) return <p className="form-error">{error}</p>
 
   const q = search.trim().toLowerCase()

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { listAllLibraryCards, listAllLibraryChapters, listLibraryBooks } from '../lib/api/library'
 import { QuizIcon } from '../components/icons'
 import type { LibraryBook, LibraryCard, LibraryChapter } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 type Mode = 'chapter' | 'random' | 'mock'
 
@@ -62,7 +63,7 @@ export function PracticePage() {
 
   const canStart = (mode !== 'chapter' || !!chapterId) && (mode !== 'mock' || mockQuestionCount > 0)
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

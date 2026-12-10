@@ -6,6 +6,7 @@ import { isolateLatinRuns } from '../lib/bidiText'
 import { MarkdownSection } from '../components/MarkdownSection'
 import type { AcademyTopic } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
+import { NephronLoader } from '../components/NephronLoader'
 
 function hasHighYieldContent(t: AcademyTopic): boolean {
   return Boolean(t.summary?.trim() || t.keyPoints.length > 0 || t.redFlags?.trim() || t.pearls?.trim())
@@ -148,7 +149,7 @@ export function HighYieldPage() {
       </div>
 
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : totalCount === 0 ? (
         <section className="np-empty np-fade">
           <b style={{ fontSize: 15 }}>No topics match yet.</b>

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, type ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
 import { Layout } from './components/Layout'
 import { OverflowDebugPanel } from './components/OverflowDebugPanel'
@@ -11,6 +11,8 @@ import { TodayPage } from './pages/TodayPage'
 import { PatientsListPage } from './pages/PatientsListPage'
 import { PatientDetailPage } from './pages/PatientDetailPage'
 import { lazyPage, prefetchPages } from './lib/lazyPage'
+import { NephronLoader } from './components/NephronLoader'
+import { hideSplash } from './lib/splash'
 
 const VersesPage = lazyPage(() => import('./pages/VersesPage'), 'VersesPage')
 const DailyCasePage = lazyPage(() => import('./pages/DailyCasePage'), 'DailyCasePage')
@@ -51,14 +53,24 @@ function protect(element: ReactElement) {
   return <RequireAuth>{element}</RequireAuth>
 }
 
+// Hides the index.html boot splash once the session check is done.
+function SplashGate() {
+  const { loading } = useAuth()
+  useEffect(() => {
+    if (!loading) hideSplash()
+  }, [loading])
+  return null
+}
+
 function PageLoading() {
-  return <p className="page-loading">Loading…</p>
+  return <NephronLoader />
 }
 
 export function App() {
   useEffect(() => prefetchPages(), [])
   return (
     <AuthProvider>
+      <SplashGate />
       <OverflowDebugPanel />
       <OfflineFileViewer />
       <Layout>

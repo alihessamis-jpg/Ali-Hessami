@@ -4,6 +4,7 @@ import { listAllLibraryCards, listAllLibraryChapters, listLibraryBooks } from '.
 import { currentRetrievability } from '../lib/fsrs'
 import { AcademyIcon } from '../components/icons'
 import type { LibraryBook, LibraryCard, LibraryChapter } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 interface ChapterStat {
   chapter: LibraryChapter
@@ -63,7 +64,7 @@ export function ChapterStatsPage() {
       })
   }, [cards, chapters, books])
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader />
 
   return (
     <div className="np-page">

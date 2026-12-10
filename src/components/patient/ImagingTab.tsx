@@ -4,6 +4,7 @@ import { getImagingSignedUrl, uploadImagingFile } from '../../lib/storage'
 import { toShamsi } from '../../lib/shamsi'
 import { useAuth } from '../../context/AuthContext'
 import type { ImagingEntry } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
@@ -228,7 +229,7 @@ export function ImagingTab({ patientId }: Props) {
 
       {error && <p className="form-error">{error}</p>}
       {loading ? (
-        <p>Loading…</p>
+        <NephronLoader compact />
       ) : entries.length === 0 ? (
         <p className="empty-state">No imaging recorded yet.</p>
       ) : (

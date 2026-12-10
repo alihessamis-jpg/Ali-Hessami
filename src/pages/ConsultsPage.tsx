@@ -5,6 +5,7 @@ import { consultStage, STAGE_LABEL, type ConsultStage } from '../lib/consults'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
 import type { AttendingConsult } from '../types/domain'
+import { NephronLoader } from '../components/NephronLoader'
 
 // Consults (/consults): every consult, newest first, with where it stands —
 // draft (your opinion not written), awaiting the attending, or ready to compare.
@@ -75,7 +76,7 @@ export function ConsultsPage() {
       <input className="cn-search" type="search" dir="auto" placeholder="Search consults…" value={q} onChange={(e) => setQ(e.target.value)} />
 
       {error && <p className="form-error">{error}</p>}
-      {!consults && !error && <p className="np-small">Loading…</p>}
+      {!consults && !error && <NephronLoader compact />}
       {consults && rows.length === 0 && (
         <p className="np-small">{consults.length === 0 ? 'No consults yet.' : 'Nothing matches.'}</p>
       )}

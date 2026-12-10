@@ -11,6 +11,7 @@ import { listPatients } from '../../lib/api/patients'
 import { toShamsi } from '../../lib/shamsi'
 import { computeResearchValues } from '../../lib/researchFormula'
 import type { Patient, ResearchField, ResearchRecord } from '../../types/domain'
+import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   projectId: string
@@ -94,7 +95,7 @@ export function DataTab({ projectId }: Props) {
     }
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <NephronLoader compact />
   if (fields.length === 0) return <p className="empty-state">Define fields in Form Builder first.</p>
 
   return (
