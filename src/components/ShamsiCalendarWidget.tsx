@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { jalaaliMonthGrid, SHAMSI_MONTHS, SHAMSI_WEEKDAYS, todayJalaali, toPersianDigits } from '../lib/shamsi'
 import { CalendarIcon } from './icons'
 
@@ -37,6 +38,9 @@ export function ShamsiCalendarWidget({ onCollapse }: { onCollapse?: () => void }
           تقویم
         </h2>
         <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Link to="/calendar" className="link-button">
+            Open calendar
+          </Link>
           {onCollapse && (
             <button type="button" className="link-button" onClick={onCollapse}>
               نمای هفته

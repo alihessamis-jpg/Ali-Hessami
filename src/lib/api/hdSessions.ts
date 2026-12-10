@@ -74,3 +74,15 @@ export async function deleteHdSession(id: string): Promise<void> {
   const { error } = await supabase.from('hd_sessions').delete().eq('id', id)
   if (error) throw error
 }
+
+/** All HD sessions dated within [from, to] (YYYY-MM-DD), for the calendar. */
+export async function listHdSessionsInRange(from: string, to: string): Promise<HdSession[]> {
+  const { data, error } = await supabase
+    .from('hd_sessions')
+    .select('*')
+    .gte('date', from)
+    .lte('date', to)
+    .order('date')
+  if (error) throw error
+  return (data as HdSessionRow[]).map(toDomain)
+}

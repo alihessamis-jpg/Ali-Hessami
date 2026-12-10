@@ -22,6 +22,7 @@ const QuickAkiEntryPage = lazyPage(() => import('./pages/QuickAkiEntryPage'), 'Q
 const DischargeSummaryPage = lazyPage(() => import('./pages/DischargeSummaryPage'), 'DischargeSummaryPage')
 const ConsultsPage = lazyPage(() => import('./pages/ConsultsPage'), 'ConsultsPage')
 const ConsultPage = lazyPage(() => import('./pages/ConsultPage'), 'ConsultPage')
+const CalendarPage = lazyPage(() => import('./pages/CalendarPage'), 'CalendarPage')
 const RoundsPage = lazyPage(() => import('./pages/RoundsPage'), 'RoundsPage')
 const HandoffPage = lazyPage(() => import('./pages/HandoffPage'), 'HandoffPage')
 const WeeklyReportPage = lazyPage(() => import('./pages/WeeklyReportPage'), 'WeeklyReportPage')
@@ -87,6 +88,7 @@ export function App() {
           <Route path="/patients/quick-aki" element={protect(<QuickAkiEntryPage />)} />
           <Route path="/patients/handoff" element={protect(<HandoffPage />)} />
           <Route path="/rounds" element={protect(<RoundsPage />)} />
+          <Route path="/calendar" element={protect(<CalendarPage />)} />
           <Route path="/patients/:id/discharge" element={protect(<DischargeSummaryPage />)} />
           <Route path="/patients/:id/history" element={protect(<HistoryWizardPage />)} />
           <Route path="/patients/:id" element={protect(<PatientDetailPage />)} />
