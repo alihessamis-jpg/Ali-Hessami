@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { HeroScene } from '../components/hero/HeroScene'
 import { listAcademyProgress, listAcademyTopics, listTopicQuestionStats } from '../lib/api/academy'
@@ -18,7 +18,7 @@ import { DailyCaseCard } from '../components/dailyCase/DailyCaseCard'
 import { TodayPatientsCard } from '../components/today/TodayPatientsCard'
 import { DayCompleteBurst } from '../components/today/DayCompleteBurst'
 import { CELEBRATED_KEY, RING_CIRCUMFERENCE, ringOffset, shouldCelebrate } from '../lib/dayProgress'
-import { StudyPlanCard } from '../components/StudyPlanCard'
+import { lazyPage } from '../lib/lazyPage'
 import { describeError, tagPromise } from '../lib/debugError'
 import { scheduleReview } from '../lib/srs'
 import { toPersianDigits, toShamsi } from '../lib/shamsi'
@@ -28,6 +28,9 @@ import { useAuth } from '../context/AuthContext'
 import { AcademyIcon, BookIcon, CalendarIcon, FlashcardsIcon } from '../components/icons'
 import { EmptyState } from '../components/illustrations/EmptyState'
 import type { AcademyCard, AcademyProgress, AcademyTopic, DailyVerse, Flashcard, LibraryCard, ReadingItem, ReviewCheckpointKey } from '../types/domain'
+
+// the chart library loads in the background, after the page is on screen
+const StudyPlanCard = lazyPage(() => import('../components/StudyPlanCard'), 'StudyPlanCard')
 
 type Rating = 'easy' | 'moderate' | 'difficult'
 
@@ -427,7 +430,9 @@ export function TodayPage() {
 
       <TodayPatientsCard />
 
-      <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} onProgress={onPlanProgress} />
+      <Suspense fallback={null}>
+        <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} onProgress={onPlanProgress} />
+      </Suspense>
       <DayCompleteBurst show={celebrate} onDone={endCelebrate} />
 
       {shownVerse && (
