@@ -5,6 +5,7 @@
 
 import { schwartzEGFR } from './formulas'
 import type { LabEntry, Medication, Patient, PatientReminder } from '../types/domain'
+import { admissionIso } from './admissionDate'
 
 /** Labs shown on the sheet, in this order (names exactly as in labPresets). */
 export const HANDOFF_LABS = ['Creatinine', 'Potassium', 'Sodium', 'Bicarbonate', 'Hemoglobin', 'Albumin'] as const
@@ -56,8 +57,9 @@ function isoToUtcDay(iso: string): number | null {
 }
 
 export function hospitalDay(doa: string | null | undefined, today: string): number | null {
-  if (!doa) return null
-  const a = isoToUtcDay(doa)
+  const iso = admissionIso(doa)
+  if (!iso) return null
+  const a = isoToUtcDay(iso)
   const b = isoToUtcDay(today)
   if (a == null || b == null || b < a) return null
   return b - a + 1

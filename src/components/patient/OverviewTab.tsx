@@ -31,6 +31,8 @@ import type {
   Vaccination,
 } from '../../types/domain'
 import { NephronLoader } from '../NephronLoader'
+import { admissionIso } from '../../lib/admissionDate'
+import { AdmissionsCard } from './AdmissionsCard'
 
 // the chart library loads in the background, after the page is on screen
 const KidneyFunctionTrend = lazyPage(() => import('./KidneyFunctionTrend'), 'KidneyFunctionTrend')
@@ -540,7 +542,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                 <div>
                   <strong>{img.category || 'Imaging'}</strong>
                   <span className="patient-meta"> {img.date ? toShamsi(img.date) : ''}</span>
-                  {img.date && patient.doa && img.date < patient.doa && <span className="patient-meta"> (prior to this admission)</span>}
+                  {img.date && img.date < (admissionIso(patient.doa) ?? '') && <span className="patient-meta"> (prior to this admission)</span>}
                   {img.impression && <p className="patient-meta">{img.impression}</p>}
                 </div>
                 {imagingUrls[img.id] && img.storagePath && !isImagePath(img.storagePath) && (
@@ -598,6 +600,8 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
       )}
 
       <LinkedTopicsWidget patientId={patientId} />
+
+      <AdmissionsCard patient={patient} />
 
       <section className="np-card np-fade" style={{ animationDelay: '.34s' }}>
         <h2>Upcoming reminders</h2>

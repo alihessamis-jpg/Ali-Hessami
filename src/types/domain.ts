@@ -71,6 +71,19 @@ export interface Patient {
 /** Patient fields that hold a single scalar value (everything a plain form input edits). */
 export type PatientScalarKey = Exclude<keyof Patient, 'pedsHistory'>
 
+export type AdmissionOutcome = 'discharged' | 'expired' | 'transferred' | 'other'
+
+/** One past (or still-open) hospital stay. Dates are Gregorian ISO. */
+export interface Admission {
+  id: string
+  patientId: string
+  admittedOn: string
+  dischargedOn: string | null
+  diagnosis: string | null
+  outcome: AdmissionOutcome | null
+  notes: string | null
+}
+
 export type PatientDraft = Omit<Patient, 'id' | 'careStatus'> & { careStatus?: PatientCareStatus }
 
 export interface MicroSusceptibility {

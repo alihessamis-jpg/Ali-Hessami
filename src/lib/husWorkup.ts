@@ -1,4 +1,5 @@
 import type { LabEntry, Patient } from '../types/domain'
+import { admissionIso } from './admissionDate'
 
 const HUS_PATTERN = /HUS|hemolytic uremic/i
 
@@ -22,7 +23,7 @@ export interface HusWorkupGap {
 // for any patient whose diagnosis/underlying disease names HUS.
 export function assessHusWorkup(patient: Patient, entries: LabEntry[]): HusWorkupGap | null {
   if (!patientHasHus(patient)) return null
-  const since = patient.doa ?? null
+  const since = admissionIso(patient.doa)
   const missingLdh = !hasTestSince(entries, 'LDH', since)
   const missingUricAcid = !hasTestSince(entries, 'Uric Acid', since)
   if (!missingLdh && !missingUricAcid) return null

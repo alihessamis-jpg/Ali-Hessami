@@ -8,6 +8,7 @@
 import { schwartzEGFR } from './formulas'
 import { HANDOFF_LABS, HANDOFF_LAB_SHORT, medLine } from './handoff'
 import type { FollowUpItem, LabEntry, Medication, Patient, PatientReminder, ProgressNote } from '../types/domain'
+import { admissionIso } from './admissionDate'
 
 export interface DischargeLab {
   test: (typeof HANDOFF_LABS)[number]
@@ -99,7 +100,7 @@ export function admissionLabs(entries: LabEntry[], admission: string | null, dis
 
 export function buildDischargeSummary(input: DischargeInput, dischargeDate: string): DischargeSummary {
   const { patient } = input
-  const admission = patient.doa ? patient.doa.slice(0, 10) : null
+  const admission = admissionIso(patient.doa)
   const labs = admissionLabs(
     input.labs.filter((l) => l.patientId === patient.id),
     admission,

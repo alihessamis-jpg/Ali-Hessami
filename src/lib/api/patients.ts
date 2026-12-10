@@ -1,4 +1,3 @@
-import { toJalaali } from 'jalaali-js'
 import { supabase } from '../supabaseClient'
 import { getAuthUser } from './authUser'
 import type { Patient, PatientCareStatus, PatientDraft } from '../../types/domain'
@@ -218,19 +217,8 @@ export async function markPatientExpired(id: string, deceasedDate: string): Prom
   return updatePatient(id, { careStatus: 'expired', deceasedDate })
 }
 
-// Re-admission of a discharged/outpatient patient: the same chart is reused
-// (labs, imaging, meds, history, teaching summary all stay), the patient is
-// moved back to the inpatient ward, today's date becomes the admission date,
-// and the previous admission date is kept in key points as a dated line.
-export async function readmitPatient(patient: Patient): Promise<Patient> {
-  const now = new Date()
-  const j = toJalaali(now)
-  const today = `${j.jy}-${String(j.jm).padStart(2, '0')}-${String(j.jd).padStart(2, '0')}`
-  const previous = patient.doa ? patient.doa.replace(/-/g, '/') : 'نامشخص'
-  const line = `بستری مجدد ${today.replace(/-/g, '/')} — بستری قبلی از ${previous}`
-  const keyPoints = patient.keyPoints?.trim() ? `${patient.keyPoints}\n${line}` : line
-  return updatePatient(patient.id, { careStatus: 'inpatient', doa: today, keyPoints })
-}
+// Re-admission lives in api/admissions.ts (readmitWithHistory), which also
+// keeps the previous stay in the admission history.
 
 // Used by the Dashboard so "Needs attention" / follow-up alerts (AKI,
 // anuria, abnormal labs, reminders, uropathy watches, the patient-glance

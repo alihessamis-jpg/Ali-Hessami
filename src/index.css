@@ -6216,7 +6216,7 @@ select.pt-ward:focus {
   position: fixed;
   inset: 0;
   background: rgba(8, 22, 48, 0.4);
-  z-index: 30;
+  z-index: 65; /* above .mobile-tab-bar (40) and .as-fab (60) */
   animation: pc-fade-in 0.2s ease both;
 }
 
@@ -6225,7 +6225,7 @@ select.pt-ward:focus {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 31;
+  z-index: 66;
   background: #fff;
   border-radius: 28px 28px 0 0;
   padding: 10px 16px 28px;
@@ -12440,3 +12440,34 @@ html.force-reduced-motion .nl-loader .sp-flow { opacity: 1; }
   .cal-page > header, .cal-page > .form-error, .cal-page > .cal-overdue, .cal-page > .nl-loader { grid-column: 1 / -1; }
   .cal-day { min-height: 58px; }
 }
+
+/* ── Admission history card (patient Overview) ── */
+.adm-card h2 { display: flex; align-items: center; gap: 8px; }
+.adm-count { background: #eaf2fe; color: #12357a; border-radius: 99px; font-size: 12px; padding: 1px 8px; font-weight: 800; }
+.adm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-row { border-top: 1px solid #edf1f7; padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.adm-row:first-child { border-top: 0; }
+.adm-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 40px; }
+.adm-dates { font-size: 14.5px; color: #10233d; font-weight: 600; }
+.adm-meta { display: flex; gap: 6px; align-items: center; flex: 1; font-size: 12.5px; color: #52627a; font-weight: 600; white-space: nowrap; }
+.adm-out { border-radius: 8px; padding: 1px 7px; font-size: 11.5px; font-weight: 700; background: #eef2f8; color: #3b4a60; }
+.adm-out.o-current { background: #dff5ea; color: #1d7a4f; }
+.adm-out.o-expired { background: #f1e6e6; color: #7a2d2d; }
+.adm-out.o-discharged { background: #eaf2fe; color: #12357a; }
+.adm-edit { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #d7e2f1; background: #fff; color: #12357a; font-size: 13px; font-weight: 700; cursor: pointer; }
+.adm-edit:hover:not(:disabled) { background: #f3f7fe; color: #12357a; box-shadow: none; }
+.adm-dx { margin: 0; font-size: 13px; color: #3b4a60; overflow-wrap: anywhere; }
+.adm-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; background: #f6f9ff; border: 1px solid #d7e5f7; border-radius: 12px; padding: 10px; }
+.adm-form label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 800; color: #8a97ab; letter-spacing: 0.04em; min-width: 0; }
+.adm-form label bdi { color: #1d64e0; letter-spacing: 0; margin-inline-start: 4px; }
+.adm-form label.wide, .adm-form .form-error, .adm-actions { grid-column: 1 / -1; }
+.adm-form input, .adm-form select { font: inherit; font-size: 16px; font-weight: 400; color: #0e1f3d; letter-spacing: 0; border: 1px solid #d7e2f1; border-radius: 10px; padding: 8px 10px; background: #fff; min-height: 44px; width: 100%; box-sizing: border-box; }
+.adm-actions { display: flex; justify-content: space-between; align-items: center; }
+.adm-actions .np-btn { min-height: 44px; }
+.adm-del { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #b42318; font-weight: 700; font-size: 13px; cursor: pointer; }
+.adm-del:hover:not(:disabled) { background: #fde8e7; color: #b42318; box-shadow: none; }
+/* The patient page paints every button solid black; keep these light. */
+.pd-content .adm-card button.adm-edit { background: #fff !important; color: #12357a !important; border: 1px solid #d7e2f1 !important; border-radius: 12px !important; min-height: 40px !important; padding: 0 14px !important; }
+.pd-content .adm-card button.adm-edit:hover:not(:disabled) { background: #f3f7fe !important; }
+.pd-content .adm-card button.adm-del { background: none !important; color: #b42318 !important; border: 0 !important; padding: 0 12px !important; }
+.pd-content .adm-card button.adm-del:hover:not(:disabled) { background: #fde8e7 !important; }

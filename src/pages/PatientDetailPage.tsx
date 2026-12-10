@@ -1,7 +1,10 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { getPatient, markPatientExpired, readmitPatient, updatePatient } from '../lib/api/patients'
+import { getPatient, markPatientExpired } from '../lib/api/patients'
+import { closeStay, dischargePatient, readmitWithHistory } from '../lib/api/admissions'
+import { localIsoDate } from '../lib/dailyVerse'
+import { admissionIso } from '../lib/admissionDate'
 import { CACHE_REFRESHED_EVENT } from '../lib/offlineFetch'
 import { formatAge } from '../lib/patientAge'
 import { getLusStudyEnrollment } from '../lib/api/lusStudy'
@@ -133,6 +136,10 @@ export function PatientDetailPage() {
   const [expireDate, setExpireDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [expiring, setExpiring] = useState(false)
   const [expireError, setExpireError] = useState<string | null>(null)
+  const [dischargeOpen, setDischargeOpen] = useState(false)
+  const [dischargeDate, setDischargeDate] = useState(() => localIsoDate(new Date()))
+  const [discharging, setDischarging] = useState(false)
+  const [dischargeError, setDischargeError] = useState<string | null>(null)
 
   useEffect(() => {
     let lastY = window.scrollY
@@ -193,11 +200,28 @@ export function PatientDetailPage() {
     setAddOpen(false)
   }
 
+  async function handleConfirmDischarge() {
+    if (!patient) return
+    setDischarging(true)
+    setDischargeError(null)
+    try {
+      const { patient: updated } = await dischargePatient(patient, dischargeDate)
+      setPatient(updated)
+      setDischargeOpen(false)
+    } catch (err) {
+      setDischargeError(err instanceof Error ? err.message : 'Failed to discharge')
+    } finally {
+      setDischarging(false)
+    }
+  }
+
   async function handleConfirmExpired() {
     if (!id) return
     setExpiring(true)
     setExpireError(null)
     try {
+      // an inpatient's stay ends that day: keep it in the admission history
+      if (patient?.careStatus === 'inpatient') await closeStay(patient, { dischargedOn: expireDate, outcome: 'expired' }).catch(() => false)
       const updated = await markPatientExpired(id, expireDate)
       setPatient(updated)
       setExpireOpen(false)
@@ -373,7 +397,7 @@ export function PatientDetailPage() {
               onClick={async () => {
                 if (!window.confirm('بیمار دوباره بستری شود؟ همهٔ اطلاعات قبلی حفظ می‌شود و تاریخ بستری امروز ثبت می‌شود.')) return
                 try {
-                  setPatient(await readmitPatient(patient))
+                  setPatient(await readmitWithHistory(patient))
                 } catch (err) {
                   window.alert(err instanceof Error ? err.message : 'Failed to readmit')
                 }
@@ -386,13 +410,10 @@ export function PatientDetailPage() {
             <button
               type="button"
               className="pd-btn"
-              onClick={async () => {
-                if (!window.confirm('بیمار ترخیص شود؟')) return
-                try {
-                  setPatient(await updatePatient(patient.id, { careStatus: 'discharged' }))
-                } catch (err) {
-                  window.alert(err instanceof Error ? err.message : 'Failed to discharge')
-                }
+              onClick={() => {
+                setDischargeDate(localIsoDate(new Date()))
+                setDischargeError(null)
+                setDischargeOpen(true)
               }}
             >
               ترخیص
@@ -531,6 +552,46 @@ export function PatientDetailPage() {
       </button>
 
       <AddToChartSheet open={addOpen} patientName={patient.name} onClose={() => setAddOpen(false)} onNavigate={navigateTo} />
+
+      {dischargeOpen && (
+        <>
+          <div className="pc-sheet-bg" onClick={() => !discharging && setDischargeOpen(false)} />
+          <div className="pc-sheet" role="dialog" aria-label="Discharge">
+            <div style={{ width: 40, height: 5, borderRadius: 3, background: '#D5DEEB', alignSelf: 'center' }} />
+            <div className="np-head">
+              <h2 style={{ fontSize: 17 }}>
+                Discharge <span className="fa">{patient.name}</span>
+              </h2>
+              <button
+                type="button"
+                className="np-btn ghost sm"
+                style={{ width: 44, padding: 0 }}
+                aria-label="Close"
+                onClick={() => setDischargeOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="np-small fa" dir="rtl">
+              بستری {patient.doa ? <bdi>از {toShamsi(admissionIso(patient.doa))}</bdi> : null} با این تاریخ ترخیص در سابقه‌ی بستری‌های بیمار ثبت می‌شود. پرونده همان‌طور می‌ماند.
+            </p>
+            <label>
+              Discharge date <bdi className="fa">{toShamsi(dischargeDate)}</bdi>
+              <input
+                type="date"
+                value={dischargeDate}
+                min={admissionIso(patient.doa) ?? undefined}
+                max={localIsoDate(new Date())}
+                onChange={(e) => e.target.value && setDischargeDate(e.target.value)}
+              />
+            </label>
+            {dischargeError && <p className="form-error">{dischargeError}</p>}
+            <button type="button" className="np-btn sm" disabled={discharging || !dischargeDate} onClick={() => void handleConfirmDischarge()}>
+              {discharging ? 'Saving…' : 'Discharge'}
+            </button>
+          </div>
+        </>
+      )}
 
       {expireOpen && (
         <>
