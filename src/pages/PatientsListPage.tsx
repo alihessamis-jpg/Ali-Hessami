@@ -18,6 +18,7 @@ import {
   SparkleIcon,
   WarningIcon,
   ZapIcon,
+  RoundsIcon,
 } from '../components/icons'
 import { EmptyState } from '../components/illustrations/EmptyState'
 import { CrSparkline } from '../components/patient/CrSparkline'
@@ -175,6 +176,10 @@ export function PatientsListPage() {
           </span>
           <h1>Patients</h1>
         </div>
+        <Link to="/rounds" className="pl-iconbtn pl-handoff" aria-label="Morning rounds">
+          <RoundsIcon />
+          <span>Rounds</span>
+        </Link>
         <Link to="/patients/handoff" className="pl-iconbtn pl-handoff" aria-label="Ward handoff sheet">
           <ChecklistIcon />
           <span>Handoff</span>

@@ -12317,3 +12317,49 @@ html.force-reduced-motion .nl-loader .sp-dot2 { display: none; }
 html.force-reduced-motion .nl-loader .sp-line { stroke-dashoffset: 0; }
 html.force-reduced-motion .nl-loader .sp-fill,
 html.force-reduced-motion .nl-loader .sp-flow { opacity: 1; }
+
+/* ── Rounds (/rounds): handoff cards made interactive (.ho-* reused) ── */
+.rd-progress { height: 6px; border-radius: 99px; background: #e3e8f0; overflow: hidden; }
+.rd-progress span { display: block; height: 100%; background: linear-gradient(90deg, #1d64e0, #2fb37a); border-radius: inherit; transition: width var(--dur) var(--ease-out); }
+.rd-card { transition: opacity var(--dur) var(--ease-out); }
+.rd-card.rd-seen { opacity: 0.62; }
+.rd-head { display: flex; align-items: center; gap: 10px; }
+.rd-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-who { align-items: flex-start; }
+.rd-who .ho-name { overflow-wrap: anywhere; max-width: 100%; }
+.rd-check { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #c9daf5; background: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.rd-check:hover:not(:disabled) { background: #f3f7fe; box-shadow: none; }
+.rd-check svg { width: 22px; height: 22px; fill: none; stroke: #c9daf5; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.rd-check.on { background: #2fb37a; border-color: #2fb37a; }
+.rd-check.on:hover:not(:disabled) { background: #28a06c; }
+.rd-check.on svg { stroke: #fff; }
+.rd-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.rd-badge { font-size: 11px; font-weight: 700; border-radius: 8px; padding: 2px 7px; white-space: nowrap; }
+.rd-badge.new { background: #fff3d6; color: #93590b; }
+.rd-badge.ok { background: #dff5ea; color: #1d7a4f; }
+.ho-lab.rd-new { background: #fff3d6; box-shadow: inset 0 0 0 1px #f2d28a; }
+.rd-plan { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #26364f; min-width: 0; }
+.rd-plan p { margin: 0; overflow-wrap: anywhere; }
+.rd-plan b { color: #52627a; font-weight: 800; }
+.rd-plan small { color: #7b889c; font-size: 11.5px; }
+.rd-todo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rd-todo button { all: unset; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; width: 100%; cursor: pointer; font-size: 13px; color: #26364f; border-radius: 8px; padding: 2px 4px; }
+.rd-todo button:hover:not(:disabled) { background: #f3f7fe; color: #26364f; box-shadow: none; }
+.rd-todo small { color: #7b889c; font-size: 11.5px; }
+.rd-todo li.due button { color: #93590b; font-weight: 600; }
+.rd-todo li.overdue button { color: #b42318; font-weight: 600; }
+.rd-box { width: 18px; height: 18px; border: 2px solid #b9c6da; border-radius: 5px; flex: none; }
+.rd-meds summary { cursor: pointer; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; color: #52627a; min-height: 36px; display: flex; align-items: center; }
+.rd-meds .ho-list { padding: 0 0 4px 4px; }
+.rd-actions { display: flex; gap: 8px; border-top: 1px solid #edf1f7; padding-top: 10px; }
+.rd-actions .np-btn { flex: 1; min-height: 44px; }
+.rd-note { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #edf1f7; padding-top: 10px; }
+.rd-vitals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rd-vitals label, .rd-fld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 800; color: #8a97ab; letter-spacing: 0.04em; }
+.rd-vitals input, .rd-fld textarea { font: inherit; font-size: 16px; font-weight: 400; color: #0e1f3d; letter-spacing: 0; border: 1px solid #d7e2f1; border-radius: 10px; padding: 8px 10px; background: #fbfcfe; min-height: 44px; width: 100%; box-sizing: border-box; resize: none; }
+.rd-link { all: unset; cursor: pointer; align-self: flex-start; font-size: 13px; font-weight: 700; color: #1d64e0; min-height: 32px; display: inline-flex; align-items: center; }
+.rd-link:hover:not(:disabled) { color: #164fc0; background: none; box-shadow: none; }
+.rd-note-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.rd-note-actions .np-btn { min-height: 44px; }
+.rd-done { text-align: center; color: #1d7a4f; font-weight: 700; padding: 24px 0; }
+.rd-page .ho-grid { align-items: start; }

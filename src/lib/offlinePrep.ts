@@ -14,6 +14,7 @@ const STATIC_ROUTES = [
   '/today',
   '/patients',
   '/patients/handoff',
+  '/rounds',
   '/case-log',
   '/consults',
   '/academic-activity',

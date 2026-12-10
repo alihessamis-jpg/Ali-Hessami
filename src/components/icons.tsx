@@ -472,3 +472,14 @@ export function SparkleIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   )
 }
+
+// Stethoscope — morning rounds.
+export function RoundsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3.5v5a4 4 0 008 0v-5" />
+      <path d="M10 12.5v2.5a4.5 4.5 0 009 0v-1.5" />
+      <circle cx="19" cy="11.5" r="2" />
+    </Icon>
+  )
+}
