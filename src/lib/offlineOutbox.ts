@@ -1,6 +1,7 @@
-// Offline writes for progress notes and lab results.
+// Offline writes for progress notes, lab results, medications, reminders,
+// urine output and growth/vitals entries.
 //
-// When a note or lab can't reach Supabase (no internet, or the hospital
+// When one of these can't reach Supabase (no internet, or the hospital
 // Wi-Fi drops the request), the change is saved on this device in an
 // "outbox" and shown in the chart straight away, marked "waiting to sync".
 // As soon as the connection is back the outbox is replayed, oldest first,
@@ -14,7 +15,13 @@ import { supabase } from './supabaseClient'
 import { upsertGrowthMeasurement } from './api/growth'
 import { updatePatient } from './api/patients'
 
-export type OutboxTable = 'progress_notes' | 'lab_entries'
+export type OutboxTable =
+  | 'progress_notes'
+  | 'lab_entries'
+  | 'medications'
+  | 'patient_reminders'
+  | 'urine_output_entries'
+  | 'growth_entries'
 
 type OutboxOp =
   | { kind: 'insert'; table: OutboxTable; id: string; row: Record<string, unknown> }
@@ -113,6 +120,18 @@ export async function listOutbox(): Promise<OutboxEntry[]> {
 export async function pendingIds(): Promise<Set<string>> {
   const ops = await listOutbox()
   return new Set(ops.filter((o) => o.kind !== 'noteWeight').map((o) => o.id))
+}
+
+// True when this row still has a change waiting in the outbox. A later edit or
+// delete of that row is then queued too (not sent straight away), so the
+// server sees the changes in the order they were made.
+export async function hasPendingOp(id: string): Promise<boolean> {
+  return (await pendingIds()).has(id)
+}
+
+/** Drops undefined fields so a queued patch only carries what was changed. */
+export function definedOnly(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined))
 }
 
 // Lays the not-yet-synced changes for one table over rows loaded from the

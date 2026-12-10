@@ -1,5 +1,10 @@
 import { supabase } from '../supabaseClient'
 import type { PatientReminder, PatientReminderDraft } from '../../types/domain'
+import { applyPending, hasPendingOp, isOfflineError, newRowId, queueOp } from '../offlineOutbox'
+import { listPatients } from './patients'
+
+// Reminders can be added, ticked and deleted offline: the change is kept on
+// this device (lib/offlineOutbox.ts) and sent to Supabase once back online.
 
 interface ReminderRow {
   id: string
@@ -29,40 +34,57 @@ export async function listRemindersForPatient(patientId: string): Promise<Patien
     .select('*')
     .eq('patient_id', patientId)
     .order('event_date')
-  if (error) throw error
-  return (data as ReminderRow[]).map(toDomain)
+  if (error && !isOfflineError(error)) throw error
+  const rows = await applyPending('patient_reminders', (data ?? []) as ReminderRow[], (r) => r.patient_id === patientId)
+  return rows.sort(byEventDate).map(toDomain)
+}
+
+function byEventDate(a: ReminderRow, b: ReminderRow) {
+  return a.event_date.localeCompare(b.event_date)
 }
 
 export async function addReminder(draft: PatientReminderDraft): Promise<PatientReminder> {
-  const { data, error } = await supabase
-    .from('patient_reminders')
-    .insert({
-      patient_id: draft.patientId,
-      type: draft.type,
-      title: draft.title,
-      note: draft.note,
-      event_date: draft.eventDate,
-      done: draft.done,
-    })
-    .select()
-    .single()
-  if (error) throw error
+  const row: ReminderRow = {
+    id: newRowId(),
+    patient_id: draft.patientId,
+    type: draft.type,
+    title: draft.title,
+    note: draft.note ?? null,
+    event_date: draft.eventDate,
+    done: draft.done,
+  }
+  const { data, error } = await supabase.from('patient_reminders').insert(row).select().single()
+  if (error) {
+    if (!isOfflineError(error)) throw error
+    await queueOp({ kind: 'insert', table: 'patient_reminders', id: row.id, row: { ...row } })
+    return toDomain(row)
+  }
   return toDomain(data as ReminderRow)
 }
 
 export async function setReminderDone(id: string, done: boolean): Promise<void> {
+  if (await hasPendingOp(id)) return queueOp({ kind: 'update', table: 'patient_reminders', id, row: { done } })
   const { error } = await supabase.from('patient_reminders').update({ done }).eq('id', id)
-  if (error) throw error
+  if (error) {
+    if (!isOfflineError(error)) throw error
+    await queueOp({ kind: 'update', table: 'patient_reminders', id, row: { done } })
+  }
 }
 
 export async function deleteReminder(id: string): Promise<void> {
+  if (await hasPendingOp(id)) return queueOp({ kind: 'delete', table: 'patient_reminders', id })
   const { error } = await supabase.from('patient_reminders').delete().eq('id', id)
-  if (error) throw error
+  if (error) {
+    if (!isOfflineError(error)) throw error
+    await queueOp({ kind: 'delete', table: 'patient_reminders', id })
+  }
 }
 
 export interface ActiveReminder extends PatientReminder {
   patientName: string
 }
+
+type ActiveReminderRow = ReminderRow & { patients?: { name: string } | null }
 
 export async function listActiveReminders(): Promise<ActiveReminder[]> {
   const { data, error } = await supabase
@@ -70,9 +92,20 @@ export async function listActiveReminders(): Promise<ActiveReminder[]> {
     .select('*, patients(name)')
     .eq('done', false)
     .order('event_date')
-  if (error) throw error
-  return (data as Array<ReminderRow & { patients: { name: string } | null }>).map((row) => ({
+  if (error && !isOfflineError(error)) throw error
+  const merged = await applyPending('patient_reminders', (data ?? []) as ActiveReminderRow[], (r) => !r.done)
+  const rows = merged.filter((r) => !r.done).sort(byEventDate)
+  // a reminder added offline has no joined patient name yet: look it up
+  let names: Map<string, string> | null = null
+  if (rows.some((r) => !r.patients?.name)) {
+    try {
+      names = new Map((await listPatients()).map((p) => [p.id, p.name]))
+    } catch {
+      names = null
+    }
+  }
+  return rows.map((row) => ({
     ...toDomain(row),
-    patientName: row.patients?.name ?? 'Unknown',
+    patientName: row.patients?.name ?? names?.get(row.patient_id) ?? 'Unknown',
   }))
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import { addGrowthEntry, deleteGrowthEntry, listGrowthEntries } from '../../lib/api/growth'
 import { updatePatient } from '../../lib/api/patients'
 import {
@@ -45,6 +46,7 @@ interface RowComputed {
 
 export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
   const [entries, setEntries] = useState<GrowthEntry[]>([])
+  const pending = usePendingIds()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState(emptyDraft)
@@ -319,7 +321,10 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
               const bpAbnormal = c?.bp && c.bp.category !== 'normal' && c.bp.category !== 'indeterminate'
               return (
                 <tr key={e.id}>
-                  <td>{toShamsi(e.date)}</td>
+                  <td>
+                    {toShamsi(e.date)}
+                    {pending.has(e.id) && <PendingSyncChip />}
+                  </td>
                   <td className={c?.heightPct != null && (c.heightPct < 3 || c.heightPct > 97) ? 'value-abnormal' : ''}>
                     {e.heightCm != null ? `${e.heightCm} cm` : '—'}
                     {c?.heightPct != null ? ` (${percentileLabel(c.heightPct)})` : ''}

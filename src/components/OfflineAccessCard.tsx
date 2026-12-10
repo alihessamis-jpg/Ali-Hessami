@@ -3,15 +3,26 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { getLastOfflineSync, prepareOffline, type OfflinePrepProgress, type OfflinePrepResult } from '../lib/offlinePrep'
 import { describeError } from '../lib/describeError'
 import { toShamsi } from '../lib/shamsi'
-import { discardOp, retryFailed, syncOutbox, type OutboxEntry } from '../lib/offlineOutbox'
+import { discardOp, retryFailed, syncOutbox, type OutboxEntry, type OutboxTable } from '../lib/offlineOutbox'
 import { useOutbox } from './PendingSync'
+
+const TABLE_LABELS: Record<OutboxTable, string> = {
+  progress_notes: 'Progress note',
+  lab_entries: 'Lab result',
+  medications: 'Medication',
+  patient_reminders: 'Reminder',
+  urine_output_entries: 'Urine output',
+  growth_entries: 'Growth / vitals',
+}
 
 function describeOp(op: OutboxEntry) {
   if (op.kind === 'noteWeight') return `Weight ${op.weight} kg from a progress note`
-  const what = op.table === 'progress_notes' ? 'Progress note' : 'Lab result'
+  const what = TABLE_LABELS[op.table]
   const verb = op.kind === 'insert' ? 'added' : op.kind === 'update' ? 'edited' : 'deleted'
   const row = op.kind === 'delete' ? null : op.row
-  const detail = row ? [row.test, row.date].filter((v) => typeof v === 'string').join(' · ') : ''
+  const detail = row
+    ? [row.test, row.name, row.title, row.date, row.event_date].filter((v) => typeof v === 'string').join(' · ')
+    : ''
   return `${what} ${verb}${detail ? ` (${detail})` : ''}`
 }
 
