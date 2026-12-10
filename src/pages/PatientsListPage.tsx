@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { createPatient, listPatients, readmitPatient, resolvePedsHistory, updatePatient } from '../lib/api/patients'
+import { createPatient, listPatients, resolvePedsHistory, updatePatient } from '../lib/api/patients'
+import { dischargePatient, readmitWithHistory } from '../lib/api/admissions'
+import { localIsoDate } from '../lib/dailyVerse'
 import { STEPS } from '../lib/pedsHistory'
 import { listLabEntriesByTest } from '../lib/api/labs'
 import { DEFAULT_USER_SETTINGS, getUserSettings } from '../lib/api/settings'
@@ -128,7 +130,13 @@ export function PatientsListPage() {
       // moving a discharged/outpatient patient back to the ward = readmission
       // (same chart, new admission date, previous one kept in key points)
       const readmit = careStatus === 'inpatient' && (p.careStatus === 'discharged' || p.careStatus === 'outpatient')
-      const updated = readmit ? await readmitPatient(p) : await updatePatient(p.id, { careStatus })
+      // leaving the ward = discharge today (the date can be corrected in the chart's admission history)
+      const discharge = careStatus === 'discharged' && p.careStatus === 'inpatient'
+      const updated = readmit
+        ? await readmitWithHistory(p)
+        : discharge
+          ? (await dischargePatient(p, localIsoDate(new Date()))).patient
+          : await updatePatient(p.id, { careStatus })
       setPatients((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update patient')

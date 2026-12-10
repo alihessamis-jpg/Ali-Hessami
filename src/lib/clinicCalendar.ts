@@ -4,6 +4,7 @@
 
 import { jalaaliMonthLength, toGregorian, toJalaali } from 'jalaali-js'
 import type { HdSession, Patient, PatientReminder } from '../types/domain'
+import { admissionIso } from './admissionDate'
 
 export type CalKind = 'follow_up' | 'surgery' | 'custom' | 'admission' | 'hd'
 
@@ -86,8 +87,8 @@ export function buildEvents(input: {
     })
   }
   for (const p of input.patients) {
-    if (!p.doa) continue
-    const date = p.doa.slice(0, 10)
+    const date = admissionIso(p.doa)
+    if (!date) continue
     if (input.range && (date < input.range.from || date > input.range.to)) continue
     out.push({ key: `a:${p.id}:${date}`, date, kind: 'admission', title: 'Admitted', patientId: p.id, patientName: p.name, reminderId: null, done: false, overdue: false })
   }

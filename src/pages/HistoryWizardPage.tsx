@@ -45,6 +45,7 @@ import { askAssistant } from '../lib/api/assistant'
 import { FilesPanel, LabsPanel } from '../components/history/ParaclinicPanels'
 import { HxArea, HxCard, HxIcon, HxInput, HxLabel, HxSegmented, TriChips, TriLegend } from '../components/history/HistoryFields'
 import type { Patient, PatientCareStatus, PatientScalarKey } from '../types/domain'
+import { admissionIso, shamsiDoaOfIso } from '../lib/admissionDate'
 
 const NUMERIC = new Set<PatientScalarKey>(['height', 'weight', 'baselineCr', 'vsTemp', 'vsHR', 'vsRR', 'vsSpo2'])
 
@@ -497,8 +498,8 @@ export function HistoryWizardPage() {
                 </div>
                 <div className="hx-field">
                   <HxLabel en="DOA">تاریخ بستری</HxLabel>
-                  <input className="hx-input" type="date" value={form.doa ?? ''} onChange={(e) => { setForm((f) => ({ ...f, doa: e.target.value || null })); setDirty(true) }} />
-                  {form.doa && <span className="hx-hint">{toShamsi(form.doa)}</span>}
+                  <input className="hx-input" type="date" value={admissionIso(form.doa) ?? ''} onChange={(e) => { setForm((f) => ({ ...f, doa: e.target.value ? shamsiDoaOfIso(e.target.value) : null })); setDirty(true) }} />
+                  {admissionIso(form.doa) && <span className="hx-hint">{toShamsi(admissionIso(form.doa))}</span>}
                 </div>
               </div>
               <div className="hx-row3">

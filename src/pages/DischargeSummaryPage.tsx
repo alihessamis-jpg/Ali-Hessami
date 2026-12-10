@@ -13,6 +13,8 @@ import { formatAge } from '../lib/patientAge'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/debugError'
 import { NephronLoader } from '../components/NephronLoader'
+import { admissionIso } from '../lib/admissionDate'
+import { listAdmissions } from '../lib/api/admissions'
 
 // Discharge summary (/patients/:id/discharge): a draft built from the chart,
 // every section editable, printed on one page. Edits are kept on this device
@@ -86,12 +88,16 @@ export function DischargeSummaryPage() {
       listRemindersForPatient(id).catch(() => []),
       listFollowUpItems(id).catch(() => []),
       listProgressNotes(id).catch(() => []),
+      listAdmissions(id).catch(() => null),
     ])
-      .then(([patient, labs, meds, reminders, followUps, notes]) => {
+      .then(([patient, labs, meds, reminders, followUps, notes, stays]) => {
         if (!alive) return
         const data = { patient, labs, meds, reminders, followUps, notes }
         setInput(data)
-        setDraft(loadDraft(draftKey(patient.id, patient.doa)) ?? fromChart(data, localIsoDate(new Date())))
+        // a discharged stay that was recorded with its date: summarise up to that day
+        const admitted = admissionIso(patient.doa)
+        const recorded = patient.careStatus !== 'inpatient' ? stays?.find((a) => a.admittedOn === admitted)?.dischargedOn : null
+        setDraft(loadDraft(draftKey(patient.id, patient.doa)) ?? fromChart(data, recorded ?? localIsoDate(new Date())))
       })
       .catch((err) => alive && setError(describeError(err)))
     return () => {
@@ -156,11 +162,12 @@ export function DischargeSummaryPage() {
 
   const p = input.patient
   const sex = (p.sex ?? '').trim().toLowerCase().startsWith('f') ? 'F' : (p.sex ?? '').trim().toLowerCase().startsWith('m') ? 'M' : null
-  const los = lengthOfStay(p.doa, draft.dischargeDate)
+  const admitted = admissionIso(p.doa)
+  const los = lengthOfStay(admitted, draft.dischargeDate)
   const facts: [string, string | null][] = [
     ['Age / sex', [formatAge(p.age), sex].filter(Boolean).join(' · ') || null],
     ['File', p.code ?? null],
-    ['Admitted', p.doa ? fmt(p.doa) : null],
+    ['Admitted', admitted ? fmt(admitted) : null],
     ['Discharged', fmt(draft.dischargeDate)],
     ['Length of stay', los != null ? `${los} day${los === 1 ? '' : 's'}` : null],
     ['Weight / height', [p.weight != null ? `${p.weight} kg` : null, p.height != null ? `${p.height} cm` : null].filter(Boolean).join(' · ') || null],
