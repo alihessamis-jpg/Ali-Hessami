@@ -10,8 +10,119 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;700&family=Galada&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Honour Settings → Animations before the splash starts moving.
+      try {
+        if (localStorage.getItem('nephron:animations-enabled') === 'false')
+          document.documentElement.classList.add('force-reduced-motion')
+      } catch (e) {}
+    </script>
+    <style>
+      /* Boot splash: painted from this file alone, before any JS arrives,
+         so slow hospital Wi-Fi shows the logo instead of a blank page.
+         A dot drops in, opens into the badge, the kidneys draw themselves,
+         the wordmark slides out, then the badge keeps a gentle heartbeat
+         and drops run down the ureters until the app hides it
+         (src/lib/splash.ts). */
+      #splash {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px;
+        background: #eef4fc; color: #123a8a;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        transition: opacity 280ms ease, visibility 280ms;
+      }
+      #splash.splash--out { opacity: 0; visibility: hidden; }
+      .sp-row { display: flex; align-items: center; gap: 14px; }
+      .sp-badge {
+        position: relative; width: 84px; height: 84px; flex: none;
+        animation: sp-slide 520ms cubic-bezier(.16,1,.3,1) 820ms both;
+      }
+      .sp-dot {
+        position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+        border-radius: 50%; background: #1d64e0;
+        animation: sp-drop 420ms cubic-bezier(.34,1.56,.64,1) both, sp-dot-out 1ms linear 560ms forwards;
+      }
+      .sp-dot2 {
+        position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: 30px 0 0 -40px;
+        border-radius: 50%; background: #1d64e0;
+        animation: sp-dot2 560ms ease-out both;
+      }
+      .sp-circle {
+        position: absolute; inset: 0; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ffffff, #dce9fd 70%);
+        box-shadow: 0 10px 30px rgba(18, 58, 138, .16), inset 0 0 0 1.5px #c9dcf8;
+        animation: sp-open 380ms cubic-bezier(.16,1,.3,1) 400ms both, sp-beat 1.6s ease-in-out 1.6s infinite;
+      }
+      .sp-kidneys { position: absolute; inset: 12px; width: 60px; height: 60px; overflow: visible; }
+      .sp-line { fill: none; stroke: #10233d; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+        stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-draw 620ms ease-in-out 560ms forwards; }
+      .sp-fill { fill: #bfdcf6; opacity: 0; animation: sp-fade 360ms ease-out 1000ms forwards; }
+      .sp-flow { fill: none; stroke: #6fa8ff; stroke-width: 1.4; stroke-linecap: round;
+        stroke-dasharray: .03 .14; opacity: 0;
+        animation: sp-fade 300ms ease-out 1300ms forwards, sp-flow 1.2s linear 1300ms infinite; }
+      .sp-word { clip-path: inset(0 100% 0 0); animation: sp-reveal 560ms cubic-bezier(.16,1,.3,1) 900ms forwards; }
+      .sp-name { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+      .sp-tag { margin-top: 6px; font-size: 12px; font-weight: 600; color: #5c7291; letter-spacing: .04em; }
+      .sp-wait { display: flex; flex-direction: column; align-items: center; gap: 12px; color: #5c7291; font-size: 14px;
+        opacity: 0; animation: sp-fade 400ms ease-out 700ms forwards; }
+      .sp-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #d7e5f7; border-top-color: #1d64e0;
+        animation: sp-spin .9s linear infinite; }
+
+      @keyframes sp-drop { from { transform: translateY(-120px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes sp-dot-out { to { opacity: 0; } }
+      @keyframes sp-dot2 { 0% { opacity: 0; transform: translate(-30px, 20px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(40px, -30px) scale(.4); } }
+      @keyframes sp-open { from { transform: scale(.19); } to { transform: scale(1); } }
+      @keyframes sp-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.06); } 24% { transform: scale(.99); } 36% { transform: scale(1.03); } 50% { transform: scale(1); } }
+      @keyframes sp-draw { to { stroke-dashoffset: 0; } }
+      @keyframes sp-fade { to { opacity: 1; } }
+      @keyframes sp-flow { to { stroke-dashoffset: -.5; } }
+      @keyframes sp-slide { from { transform: translateX(var(--sp-shift, 110px)); } to { transform: none; } }
+      @keyframes sp-reveal { to { clip-path: inset(0 0 0 0); } }
+      @keyframes sp-spin { to { transform: rotate(360deg); } }
+
+      @media (prefers-reduced-motion: reduce) {
+        #splash *, #splash { animation: none !important; transition: none !important; }
+        .sp-dot, .sp-dot2 { display: none; }
+        .sp-line { stroke-dashoffset: 0; } .sp-fill, .sp-flow, .sp-wait { opacity: 1; } .sp-word { clip-path: none; }
+      }
+      html.force-reduced-motion #splash *, html.force-reduced-motion #splash { animation: none !important; transition: none !important; }
+      html.force-reduced-motion .sp-dot, html.force-reduced-motion .sp-dot2 { display: none; }
+      html.force-reduced-motion .sp-line { stroke-dashoffset: 0; }
+      html.force-reduced-motion .sp-fill, html.force-reduced-motion .sp-flow, html.force-reduced-motion .sp-wait { opacity: 1; }
+      html.force-reduced-motion .sp-word { clip-path: none; }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Loading Nephron">
+      <div class="sp-row">
+        <div class="sp-badge">
+          <span class="sp-dot2"></span>
+          <span class="sp-circle">
+            <svg class="sp-kidneys" viewBox="0 0 64 64" aria-hidden="true">
+              <!-- soft offset fills, as in the app logo -->
+              <path class="sp-fill" transform="translate(1 3) scale(.82)" d="M23 5 C13 5 8 15 8 25 C8 37 14 43 22 43 C28 43 30 39 28 35 C26 32 26 28 28 26 C30 24 30 21 28 19 C26 16 28 13 30 11 C32 7 28 5 23 5 Z" />
+              <path class="sp-fill" transform="translate(63 9) scale(-.82 .82)" d="M23 5 C13 5 8 15 8 25 C8 37 14 43 22 43 C28 43 30 39 28 35 C26 32 26 28 28 26 C30 24 30 21 28 19 C26 16 28 13 30 11 C32 7 28 5 23 5 Z" />
+              <!-- outlines + ureters, drawn on -->
+              <path class="sp-line" pathLength="1" transform="translate(1 3) scale(.82)" d="M21 7 C11 7 6 17 6 27 C6 39 12 45 20 45 C26 45 28 41 26 37 C24 34 24 30 26 28 C28 26 28 23 26 21 C24 18 26 15 28 13 C30 9 26 7 21 7 Z" />
+              <path class="sp-line" pathLength="1" transform="translate(63 9) scale(-.82 .82)" d="M21 7 C11 7 6 17 6 27 C6 39 12 45 20 45 C26 45 28 41 26 37 C24 34 24 30 26 28 C28 26 28 23 26 21 C24 18 26 15 28 13 C30 9 26 7 21 7 Z" />
+              <path class="sp-line" pathLength="1" d="M22.5 27 C26 28 27 31 27 36 L27 62" />
+              <path class="sp-line" pathLength="1" d="M41.5 33 C38 34 37 37 37 42 L37 64" />
+              <path class="sp-flow" pathLength="1" d="M22.5 27 C26 28 27 31 27 36 L27 62" />
+              <path class="sp-flow" pathLength="1" d="M41.5 33 C38 34 37 37 37 42 L37 64" />
+            </svg>
+          </span>
+          <span class="sp-dot"></span>
+        </div>
+        <div class="sp-word">
+          <div class="sp-name">Nephron</div>
+          <div class="sp-tag">Pediatric Nephrology Workspace</div>
+        </div>
+      </div>
+      <div class="sp-wait">
+        <span class="sp-spin"></span>
+        <span>Loading…</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
