@@ -12274,17 +12274,20 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
 .cn-row { width: 100%; box-sizing: border-box; }
 .cn-row:hover { border-color: #c9d5ea; }
 
-/* ── NephronLoader: looping kidney animation for loading states ── */
+/* ── NephronLoader: the splash's looping logo reveal, reused for every
+   loading state. The .sp-* classes and keyframes live in index.html's
+   <style> block; this only sizes and lays it out. ── */
 .nl-loader {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 18px;
   padding: 48px 16px;
   min-height: 42vh;
   color: var(--text-muted);
-  animation: nl-fade-in 360ms var(--ease-out) both;
+  font-size: 14px;
+  animation: nl-fade-in 300ms var(--ease-out) both;
 }
 .nl-loader--compact {
   flex-direction: row;
@@ -12293,52 +12296,24 @@ html.focus-reading .as-ask-sel-row { bottom: calc(84px + env(safe-area-inset-bot
   padding: 12px 4px;
   min-height: 0;
 }
-.nl-svg { width: 120px; height: 132px; overflow: visible; }
-.nl-loader--compact .nl-svg { width: 40px; height: 44px; }
-.nl-label { font-size: 14px; letter-spacing: 0.02em; }
-.nl-loader:not(.nl-loader--compact) .nl-label { animation: nl-label-breathe 1.8s ease-in-out infinite; }
-
-.nl-kidney { transform-box: fill-box; transform-origin: center; animation: nl-kidney-breathe 1.8s ease-in-out infinite; }
-.nl-glom { transform-box: fill-box; transform-origin: center; animation: nl-beat 0.9s ease-in-out infinite; }
-.nl-glow { transform-box: fill-box; transform-origin: center; animation: nl-glow 3.6s ease-in-out infinite; }
-
-.nl-flow { stroke-dasharray: 3 7; animation: nl-flow 0.9s linear infinite; }
-.nl-flow--vein { animation-duration: 1.2s; }
-.nl-flow--tubule { stroke-dasharray: 2 6; animation-duration: 1.4s; }
-.nl-flow--urine { stroke-dasharray: 2.5 9; animation-duration: 1.6s; }
-
-.nl-drop { transform-box: fill-box; transform-origin: top center; animation: nl-drop 1.8s ease-in infinite; }
-
-@keyframes nl-flow { to { stroke-dashoffset: -20; } }
-@keyframes nl-beat {
-  0%, 100% { transform: scale(1); }
-  15% { transform: scale(1.22); }
-  30% { transform: scale(0.96); }
-  45% { transform: scale(1.1); }
-}
-@keyframes nl-kidney-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.025); }
-}
-@keyframes nl-glow {
-  0%, 100% { opacity: 0.7; transform: scale(0.94); }
-  50% { opacity: 1; transform: scale(1.06); }
-}
-@keyframes nl-drop {
-  0%, 35% { transform: translateY(-4px) scale(0.4); opacity: 0; }
-  50% { transform: translateY(0) scale(1); opacity: 1; }
-  100% { transform: translateY(10px) scale(0.9); opacity: 0; }
-}
-@keyframes nl-label-breathe {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
-}
+.nl-badge-box { width: 84px; height: 84px; flex: none; }
+.nl-loader--compact .nl-badge-box { width: 38px; height: 38px; }
+.nl-loader--compact .sp-badge { transform: scale(0.4524); transform-origin: 0 0; }
+.nl-loader--compact .sp-circle { box-shadow: inset 0 0 0 1.5px #c9dcf8; }
+.nl-label { letter-spacing: 0.02em; }
 @keyframes nl-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
+/* reduced motion: show the finished logo, still */
 @media (prefers-reduced-motion: reduce) {
   .nl-loader, .nl-loader * { animation: none !important; }
-  .nl-drop { opacity: 1; }
+  .nl-loader .sp-dot, .nl-loader .sp-dot2 { display: none; }
+  .nl-loader .sp-line { stroke-dashoffset: 0; }
+  .nl-loader .sp-fill, .nl-loader .sp-flow { opacity: 1; }
 }
 html.force-reduced-motion .nl-loader,
 html.force-reduced-motion .nl-loader * { animation: none !important; }
-html.force-reduced-motion .nl-drop { opacity: 1; }
+html.force-reduced-motion .nl-loader .sp-dot,
+html.force-reduced-motion .nl-loader .sp-dot2 { display: none; }
+html.force-reduced-motion .nl-loader .sp-line { stroke-dashoffset: 0; }
+html.force-reduced-motion .nl-loader .sp-fill,
+html.force-reduced-motion .nl-loader .sp-flow { opacity: 1; }
