@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { listAllLibraryCards, listAllLibraryChapters, listLibraryBooks } from '../lib/api/library'
+import { listAllLibraryChapters, listLibraryBooks, listLibraryCardsByIds } from '../lib/api/library'
 import { listLibraryCardMistakes } from '../lib/api/libraryMistakes'
 import { isolateLatinRuns } from '../lib/bidiText'
 import { toShamsi } from '../lib/shamsi'
@@ -26,14 +26,18 @@ export function MistakesPage() {
   const [reasonFilter, setReasonFilter] = useState<MistakeReason | null>(null)
 
   useEffect(() => {
-    Promise.all([listLibraryCardMistakes(), listAllLibraryCards(), listAllLibraryChapters(), listLibraryBooks()])
-      .then(([mistakeRows, cardRows, chapterRows, bookRows]) => {
+    // only the cards that have mistakes -- loading all ~15k cards was slow and failed on mobile
+    const mistakesAndCards = listLibraryCardMistakes().then(
+      async (rows) => [rows, await listLibraryCardsByIds(rows.map((m) => m.cardId))] as const
+    )
+    Promise.all([mistakesAndCards, listAllLibraryChapters(), listLibraryBooks()])
+      .then(([[mistakeRows, cardRows], chapterRows, bookRows]) => {
         setMistakes(mistakeRows)
         setCards(cardRows)
         setChapters(chapterRows)
         setBooks(bookRows)
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load mistakes'))
+      .catch((err) => setError(`Failed to load mistakes${err && typeof err === 'object' && 'message' in err ? ` — ${String(err.message)}` : ''}`))
       .finally(() => setLoading(false))
   }, [])
 

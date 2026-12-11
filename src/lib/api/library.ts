@@ -318,10 +318,16 @@ export async function listLibraryChapters(bookId: string): Promise<LibraryChapte
 // Across every book, not just the one ensureLibraryBookSeeded() seeds --
 // the review queue can hold cards from any book, so it needs every
 // chapter to resolve a card's chapter/book label.
+// Every column except the heavy ones (note, clinical_summary): all chapters'
+// notes together are >10 MB and made this list fail (HTTP 500) on mobile.
+// No caller of the full list reads a note -- the Reader loads its own chapter.
+const CHAPTER_LIST_COLUMNS =
+  'id, owner_id, book_id, part_roman, part_title, chapter_number, title, start_page, end_page, pages, status, reading_pct, last_section, created_at, subtitle, language, direction, note_format, imported_at'
+
 export async function listAllLibraryChapters(): Promise<LibraryChapter[]> {
-  const { data, error } = await supabase.from('library_chapters').select('*').order('chapter_number')
+  const { data, error } = await supabase.from('library_chapters').select(CHAPTER_LIST_COLUMNS).order('chapter_number')
   if (error) throw error
-  return (data as ChapterRow[]).map(chapterToDomain)
+  return (data as unknown as ChapterRow[]).map((r) => chapterToDomain({ ...r, note: null, clinical_summary: null }))
 }
 
 export async function seedLibraryChapters(seeds: LibraryChapterSeed[]): Promise<LibraryChapter[]> {
@@ -385,6 +391,18 @@ export async function listLibraryCardsForChapter(chapterId: string): Promise<Lib
     .order('created_at')
   if (error) throw error
   return (data as CardRow[]).map(cardToDomain)
+}
+
+/** Only the given cards (in batches, to keep the URL short). */
+export async function listLibraryCardsByIds(ids: string[]): Promise<LibraryCard[]> {
+  const unique = [...new Set(ids)]
+  const out: LibraryCard[] = []
+  for (let i = 0; i < unique.length; i += 100) {
+    const { data, error } = await supabase.from('library_cards').select('*').in('id', unique.slice(i, i + 100))
+    if (error) throw error
+    out.push(...(data as CardRow[]).map(cardToDomain))
+  }
+  return out
 }
 
 export async function listAllLibraryCards(): Promise<LibraryCard[]> {
