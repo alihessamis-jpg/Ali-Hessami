@@ -96,7 +96,7 @@ export function LibraryPage() {
       .then(async ([seeded, cardRows, log, allLibraryBooks]) => {
         // Guidelines (kind = 'guideline') have their own tab; keep them out
         // of the book switcher and its per-book stats.
-        const allBooks = allLibraryBooks.filter((b) => b.kind !== 'guideline')
+        const allBooks = allLibraryBooks.filter((b) => (b.kind ?? 'book') === 'book') // protocols live in «پایگاه دانش اطفال»
         void cacheLibrarySnapshot(seeded.book, seeded.chapters)
         const chaptersByBookId: Record<string, LibraryChapter[]> = { [seeded.book.id]: seeded.chapters }
         const otherBooks = allBooks.filter((b) => b.id !== seeded.book.id)

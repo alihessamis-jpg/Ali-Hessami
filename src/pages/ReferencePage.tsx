@@ -17,6 +17,7 @@ import { importReferenceFile } from '../lib/api/referenceImport'
 import { schwartzBedside, round, type Dialysis } from '../lib/doseCalc'
 import { DrugMonograph, type PatientDoseContext } from '../components/reference/DrugMonograph'
 import { DrugProfileView } from '../components/reference/DrugProfileView'
+import { IdlProductsBlock } from '../components/pedsKb/IdlProductsBlock'
 import { profileFor } from '../lib/drugProfiles'
 import {
   addReferenceAttachment,
@@ -371,6 +372,7 @@ export function ReferencePage() {
             ) : (
               <DrugMonograph entry={d as DrugRefEntry} ctx={ctx} />
             )}
+            <IdlProductsBlock drug={d.medication} />
           </div>
         )}
         {isOpen && !(tab === 'drug' && (d as DrugRefEntry).sourceKey) && (

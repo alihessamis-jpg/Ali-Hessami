@@ -255,7 +255,7 @@ export function PatientDetailPage() {
       case 'notes':
         return <NotesTab patientId={pid} onPatientUpdated={setPatient} />
       case 'medications':
-        return <MedicationsTab patientId={pid} />
+        return <MedicationsTab patientId={pid} patient={p} />
       case 'imaging':
         return <ImagingTab patientId={pid} />
       case 'urineOutput':

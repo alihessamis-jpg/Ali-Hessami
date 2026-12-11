@@ -30,6 +30,7 @@ const CaseLogPage = lazyPage(() => import('./pages/CaseLogPage'), 'CaseLogPage')
 const AcademicActivityPage = lazyPage(() => import('./pages/AcademicActivityPage'), 'AcademicActivityPage')
 const ReferencePage = lazyPage(() => import('./pages/ReferencePage'), 'ReferencePage')
 const CalculatorsPage = lazyPage(() => import('./pages/CalculatorsPage'), 'CalculatorsPage')
+const PedsKbPage = lazyPage(() => import('./pages/PedsKbPage'), 'PedsKbPage')
 const ChecklistsPage = lazyPage(() => import('./pages/ChecklistsPage'), 'ChecklistsPage')
 const AcademyTopicPage = lazyPage(() => import('./pages/AcademyTopicPage'), 'AcademyTopicPage')
 const LibraryPage = lazyPage(() => import('./pages/LibraryPage'), 'LibraryPage')
@@ -98,6 +99,7 @@ export function App() {
           <Route path="/academic-activity" element={protect(<AcademicActivityPage />)} />
           <Route path="/reference" element={protect(<ReferencePage />)} />
           <Route path="/calculators" element={protect(<CalculatorsPage />)} />
+          <Route path="/peds-kb" element={protect(<PedsKbPage />)} />
           <Route path="/checklists" element={protect(<ChecklistsPage />)} />
           <Route path="/academy" element={protect(<LibraryPage />)} />
           {/* the old topic list is now the Topic Hub tab of the Library */}

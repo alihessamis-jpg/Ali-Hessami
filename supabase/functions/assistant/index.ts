@@ -43,6 +43,7 @@ import { geminiModels } from '../_shared/ai/providers/gemini.ts'
 import { TOOL_NAMES, TOOLS } from '../_shared/ai/toolDefinitions.ts'
 import { caseFromContext, citedSources, isUuid, NOT_FOUND, Registry, runTool, validateCitations, type Source } from './tools.ts'
 import { transcribe } from './transcribe.ts'
+import { defaultsLine, KB_TOOL_DEFS, KB_TOOL_NAMES, loadPatientDefaults, runPedsKbTool, type PatientDefaults } from './pedsKb.ts'
 
 const env: EnvReader = (n) => Deno.env.get(n)
 const fetchImpl: FetchLike = (u, i) => fetch(u, i)
@@ -53,6 +54,10 @@ const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const admin = SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } }) : null
 
 const MAX_TOOL_ROUNDS = 10
+
+// Library tools + the 12 Pediatric Knowledge Base tools (same code as peds-kb-mcp, run in-process)
+const ALL_TOOLS = [...TOOLS, ...KB_TOOL_DEFS]
+const ALL_TOOL_NAMES = new Set([...TOOL_NAMES, ...KB_TOOL_NAMES])
 
 function log(msg: string, data?: unknown) {
   console.log(`[assistant] ${msg}`, data === undefined ? '' : JSON.stringify(data))
@@ -201,6 +206,16 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
   const extraIds = extraIdentifierTokens(body.identifiers)
   if (extraIds.length) idTokens = [...new Set([...idTokens, ...extraIds])]
 
+  // patient mode: chart numbers that pre-fill the peds-KB calculators (no identifiers)
+  let kbDefaults: PatientDefaults | null = null
+  if (conv.mode === 'patient' && conv.patient_id) {
+    try {
+      kbDefaults = await loadPatientDefaults(db, conv.patient_id)
+    } catch (e) {
+      log('patient defaults failed', { message: (e as Error).message })
+    }
+  }
+
   // chapter context
   let chapterLine = ''
   if (conv.chapter_id) {
@@ -242,6 +257,10 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
           ? 'PATIENT CASE: as given earlier in this conversation.'
           : 'PATIENT CASE: (none given — ask for the case details if needed)',
     )
+  }
+  if (kbDefaults) {
+    const line = defaultsLine(kbDefaults)
+    if (line) contextParts.push(line)
   }
   if (topicLine) contextParts.push(topicLine)
   if (chapterLine) contextParts.push(chapterLine)
@@ -303,13 +322,16 @@ async function handleChat(body: ChatBody, db: SupabaseClient, userId: string): P
             system: SYSTEM_PROMPT,
             history,
             userTurn: tutor ? `${TUTOR_INSTRUCTIONS}\n\n${userTurn}` : userTurn,
-            tools: TOOLS,
+            tools: ALL_TOOLS,
             effort: conv.mode === 'patient' ? 'high' : 'medium',
             maxOutputTokens: 16000,
           },
           maxToolRounds: MAX_TOOL_ROUNDS,
-          runTool: (name, args) => runTool(name, args, ctx),
-          toolNames: TOOL_NAMES,
+          runTool: (name, args) =>
+            KB_TOOL_NAMES.has(name)
+              ? runPedsKbTool(name, args, { db, owner: userId, reg, defaults: kbDefaults, step, scrub: (t) => scrub(t, idTokens).text })
+              : runTool(name, args, ctx),
+          toolNames: ALL_TOOL_NAMES,
           send,
           step,
           ownerId: userId,
