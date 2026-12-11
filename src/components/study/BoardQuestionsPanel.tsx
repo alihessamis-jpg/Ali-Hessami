@@ -72,6 +72,8 @@ interface BoardQuestionsPanelProps {
   initialChapterIds?: string[] | null
   initialFilter?: PracticeFilter
   scopeLabel?: string | null
+  /** My mistakes → «تمرین همین سؤال‌ها»: practice exactly these questions */
+  initialQuestionIds?: string[] | null
 }
 
 type PracticeFilter = 'all' | 'wrong' | 'unanswered'
@@ -85,6 +87,7 @@ export function BoardQuestionsPanel({
   initialChapterIds = null,
   initialFilter = 'all',
   scopeLabel = null,
+  initialQuestionIds = null,
 }: BoardQuestionsPanelProps = {}) {
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('practice')
@@ -143,6 +146,18 @@ export function BoardQuestionsPanel({
     setSelectedIndex(snap.selectedIndex)
     setSubmitted(snap.submitted)
   }, [questions])
+
+  useEffect(() => {
+    if (!initialQuestionIds?.length || autoStartedRef.current || questions.length === 0) return
+    autoStartedRef.current = true
+    const ids = new Set(initialQuestionIds)
+    setMode('practice')
+    setQueue(shuffle(questions.filter((q) => ids.has(q.id))))
+    setQueueIndex(0)
+    setSelectedIndex(null)
+    setSubmitted(false)
+    setSessionScore({ correct: 0, total: 0 })
+  }, [initialQuestionIds, questions])
 
   useEffect(() => {
     const scope = initialChapterIds?.length ? initialChapterIds.join(',') : initialChapterId

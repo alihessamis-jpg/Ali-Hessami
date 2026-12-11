@@ -58,6 +58,7 @@ export function StudyHubPage() {
   // Topic Hub → «تمرین سؤال‌های این مبحث»: several chapters + optional filter
   const chapterIdsParam = useMemo(() => (params.get('chapterIds') ?? '').split(',').filter(Boolean), [params])
   const filterParam = params.get('filter')
+  const questionIdsParam = useMemo(() => (params.get('questionIds') ?? '').split(',').filter(Boolean), [params])
   const practiceFilter = filterParam === 'wrong' || filterParam === 'unanswered' ? filterParam : 'all'
 
   return (
@@ -103,6 +104,7 @@ export function StudyHubPage() {
             initialChapterIds={chapterIdsParam}
             initialFilter={practiceFilter}
             scopeLabel={params.get('scope')}
+            initialQuestionIds={questionIdsParam}
           />}
         {tab === 'consults' && <AttendingConsultsPanel />}
         {tab === 'gaps' && <KnowledgeGapsPanel />}

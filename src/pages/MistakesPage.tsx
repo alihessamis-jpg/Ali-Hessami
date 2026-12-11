@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listAllLibraryChapters, listLibraryBooks, listLibraryCardsByIds } from '../lib/api/library'
 import { listLibraryCardMistakes } from '../lib/api/libraryMistakes'
+import { listBoardMistakesSince, type WeekBoardMistake } from '../lib/api/boardQuestionAttempts'
 import { isolateLatinRuns } from '../lib/bidiText'
-import { toShamsi } from '../lib/shamsi'
+import { toShamsi, toPersianDigits as toFaDigits } from '../lib/shamsi'
 import { AcademyIcon } from '../components/icons'
 import type { LibraryBook, LibraryCard, LibraryCardMistake, LibraryChapter, MistakeReason } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
@@ -24,6 +25,8 @@ export function MistakesPage() {
   const [books, setBooks] = useState<LibraryBook[]>([])
   const [chapterFilter, setChapterFilter] = useState<string>('')
   const [reasonFilter, setReasonFilter] = useState<MistakeReason | null>(null)
+  const [boardMistakes, setBoardMistakes] = useState<WeekBoardMistake[]>([])
+  const [boardError, setBoardError] = useState<string | null>(null)
 
   useEffect(() => {
     // only the cards that have mistakes -- loading all ~15k cards was slow and failed on mobile
@@ -39,7 +42,16 @@ export function MistakesPage() {
       })
       .catch((err) => setError(`Failed to load mistakes${err && typeof err === 'object' && 'message' in err ? ` — ${String(err.message)}` : ''}`))
       .finally(() => setLoading(false))
+    // board questions answered wrong in the last 7 days -- what the Friday
+    // «مرور هفتگی» step on the Today page means by «سؤال‌های غلط این هفته»
+    const since = new Date()
+    since.setDate(since.getDate() - 7)
+    listBoardMistakesSince(since.toISOString())
+      .then(setBoardMistakes)
+      .catch((err) => setBoardError(`سؤال‌های غلط بارگذاری نشد${err && typeof err === 'object' && 'message' in err ? ` — ${String(err.message)}` : ''}`))
   }, [])
+
+  const openBoardMistakes = boardMistakes.filter((m) => !m.fixedSince)
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters])
@@ -62,13 +74,65 @@ export function MistakesPage() {
 
   return (
     <div className="np-page">
+      <section className="np-card np-fade" dir="rtl">
+        <div className="np-head">
+          <div className="np-head-l">
+            <span className="np-ic">
+              <AcademyIcon />
+            </span>
+            <h2 className="np-fa">سؤال‌های بورد غلط — ۷ روز اخیر</h2>
+          </div>
+          <span className="np-pill" style={{ color: '#9A3412', background: '#FDEBDD' }}>
+            {toFaDigits(boardMistakes.length)}
+          </span>
+        </div>
+        {boardError && <p className="form-error">{boardError}</p>}
+        {boardMistakes.length === 0 ? (
+          <p className="empty-state np-fa">این هفته سؤال بوردی را غلط نزده‌ای.</p>
+        ) : (
+          <>
+            {openBoardMistakes.length > 0 && (
+              <Link
+                className="np-btn"
+                style={{ alignSelf: 'flex-start', marginBottom: 10 }}
+                to={`/study?tab=boardQuestions&questionIds=${openBoardMistakes.map((m) => m.questionId).join(',')}&scope=${encodeURIComponent('غلط‌های این هفته')}`}
+              >
+                تمرین دوبارهٔ {toFaDigits(openBoardMistakes.length)} سؤال ←
+              </Link>
+            )}
+            <div className="td-cols" style={{ gap: 8 }}>
+              {boardMistakes.map((m) => {
+                const chapter = m.chapterId ? chapterById.get(m.chapterId) : undefined
+                return (
+                  <Link
+                    key={m.questionId}
+                    to={`/study?tab=boardQuestions&questionIds=${m.questionId}`}
+                    className="td-row"
+                  >
+                    <span className="td-dot" style={{ background: m.fixedSince ? '#15803D' : '#C2410C' }} />
+                    <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                      <b dir="auto">{isolateLatinRuns(m.question.slice(0, 90))}</b>
+                      <span className="np-small">
+                        {chapter ? `${chapter.title} · ` : ''}
+                        {toShamsi(m.wrongAt)}
+                        {m.fixedSince ? ' · ✓ بعداً درست زدی' : ''}
+                      </span>
+                    </span>
+                  </Link>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </section>
+
       <section className="np-card np-fade">
         <div className="np-head">
           <div className="np-head-l">
             <span className="np-ic">
               <AcademyIcon />
             </span>
-            <h2>My mistakes</h2>
+            <h2>My mistakes — flashcards</h2>
           </div>
           <span className="np-pill" style={{ color: '#9A3412', background: '#FDEBDD' }}>
             {filtered.length}
