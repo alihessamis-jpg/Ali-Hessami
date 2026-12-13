@@ -13207,3 +13207,9 @@ html.force-reduced-motion .sk { animation: none !important; }
   30%, 50%, 70% { transform: translateX(-5px); }
   40%, 60% { transform: translateX(5px); }
 }
+
+.sp-note { margin: 0 0 8px; color: #0B6670; }
+.wk-done { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid #CDEBDB; background: #F3FAF6; }
+.wk-done > div { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
+.wk-done .np-btn { min-height: 44px; }
+.wk-done-ok { font-weight: 800; color: #0B8A5F; animation: quiz-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }

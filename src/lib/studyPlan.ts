@@ -84,6 +84,10 @@ export interface DayActivity {
   pages: number
   questions: number
   cardsReviewed: number
+  /** Fridays only: distinct board questions answered wrong in the 6 days before */
+  weekWrong?: number
+  /** Fridays only: how many of those were practised again that Friday */
+  weeklyRedo?: number
 }
 
 export interface DayStatus {
@@ -112,8 +116,54 @@ export function autoDone(activity: DayActivity, targets: PlanTargets, dueCardsNo
     read: activity.pages >= targets.pages,
     questions: activity.questions >= targets.questions,
     cards: activity.cardsReviewed >= targets.cards || dueCardsNow === 0,
-    weekly: false,
+    weekly: weeklyReviewDone(activity),
   }
+}
+
+/**
+ * Friday's weekly review counts as done once the week's wrong board
+ * questions have been practised again that day: at least 5 of them, or all
+ * of them when there were fewer than 5.
+ */
+export function weeklyReviewDone(activity: DayActivity): boolean {
+  const wrong = activity.weekWrong ?? 0
+  return wrong > 0 && (activity.weeklyRedo ?? 0) >= Math.min(5, wrong)
+}
+
+/**
+ * For each Friday in `days`: how many distinct questions were answered wrong
+ * in the six days before it, and how many of those were attempted again on
+ * the Friday itself.
+ */
+export function weeklyRedoCounts(
+  attempts: { questionId: string; day: string; isCorrect: boolean }[],
+  days: string[]
+): Map<string, { weekWrong: number; weeklyRedo: number }> {
+  const out = new Map<string, { weekWrong: number; weeklyRedo: number }>()
+  for (const day of days) {
+    if (!isFriday(day)) continue
+    const weekStart = addDays(day, -6)
+    // wrong at least once this week and not yet answered right again before Friday
+    // (the same "open" mistakes the Mistakes page offers to practise again)
+    const wrongInWeek = new Set<string>()
+    const lastBefore = new Map<string, boolean>()
+    for (const a of attempts) {
+      if (a.day >= day) continue
+      if (!a.isCorrect && a.day >= weekStart) wrongInWeek.add(a.questionId)
+      lastBefore.set(a.questionId, a.isCorrect) // attempts are in time order
+    }
+    const wrong = new Set([...wrongInWeek].filter((q) => lastBefore.get(q) === false))
+    const redone = new Set<string>()
+    for (const a of attempts) if (a.day === day && wrong.has(a.questionId)) redone.add(a.questionId)
+    out.set(day, { weekWrong: wrong.size, weeklyRedo: redone.size })
+  }
+  return out
+}
+
+function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d + n))
+  return t.toISOString().slice(0, 10)
 }
 
 export function dayStatus(day: string, auto: Record<StepKey, boolean>, stored: Partial<Record<StepKey, boolean>>): DayStatus {

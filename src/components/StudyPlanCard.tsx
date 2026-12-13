@@ -42,6 +42,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
   const [caseId, setCaseId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState<StepKey | null>(null)
+  const [note, setNote] = useState<string | null>(null)
 
   const fromDay = useMemo(() => {
     const weekAgo = addDaysIso(today, -6)
@@ -88,9 +89,10 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
       const storedRows = data?.stored.get(day) ?? {}
       const stored: Partial<Record<StepKey, boolean>> = {}
       for (const [k, v] of Object.entries(storedRows)) {
-        // a manual entry wins either way; an auto snapshot only adds a tick
-        if (v.source === 'manual') stored[k as StepKey] = v.done
-        else if (v.done) stored[k as StepKey] = true
+        // A stored tick (manual or auto snapshot) adds a tick. A manual
+        // *untick* no longer blocks auto-detection: doing the task later
+        // that day must still fill the step (and the ring) by itself.
+        if (v.done) stored[k as StepKey] = true
       }
       return dayStatus(day, auto, stored)
     },
@@ -120,6 +122,12 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
   }, [data, todayAct, targets, dueCardsNow, today])
 
   async function toggle(step: StepKey) {
+    const autoNow = autoDone(todayAct, targets, dueCardsNow)[step]
+    if (todayStatus.done[step] && autoNow) {
+      setNote('این مرحله از فعالیت امروزت خودکار تشخیص داده شده و تیکش برداشته نمی‌شود.')
+      window.setTimeout(() => setNote(null), 3500)
+      return
+    }
     setSaving(step)
     try {
       await setPlanCheck(today, step, !todayStatus.done[step])
@@ -168,8 +176,15 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
     },
     weekly: {
       title: 'مرور هفتگی (جمعه)',
-      detail: 'سؤال‌های غلط این هفته و شکاف‌های دانشی — ۲۰ دقیقه',
+      detail:
+        (todayAct.weekWrong ?? 0) > 0
+          ? `دوباره حل کردن سؤال‌های غلط این هفته (${fa(todayAct.weekWrong ?? 0)} سؤال) — خودکار تیک می‌خورد`
+          : 'سؤال‌های غلط این هفته و شکاف‌های دانشی — ۲۰ دقیقه؛ آخرش «مرور هفتگی انجام شد» را بزن',
       to: '/academy/mistakes',
+      progress:
+        (todayAct.weekWrong ?? 0) > 0
+          ? `${fa(Math.min(todayAct.weeklyRedo ?? 0, Math.min(5, todayAct.weekWrong ?? 0)))} / ${fa(Math.min(5, todayAct.weekWrong ?? 0))}`
+          : undefined,
     },
   }
 
@@ -214,6 +229,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
       </div>
 
       {error && <p className="form-error">{error}</p>}
+      {note && <p className="np-small np-fa sp-note">{note}</p>}
 
       <ol className="sp-steps">
         {todayStatus.steps.map((step, i) => {

@@ -8,6 +8,9 @@ import { toShamsi, toPersianDigits as toFaDigits } from '../lib/shamsi'
 import { AcademyIcon } from '../components/icons'
 import type { LibraryBook, LibraryCard, LibraryCardMistake, LibraryChapter, MistakeReason } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
+import { setPlanCheck } from '../lib/api/studyPlan'
+import { localIsoDate } from '../lib/dailyVerse'
+import { isFriday } from '../lib/studyPlan'
 
 const REASON_LABEL: Record<MistakeReason, string> = {
   knowledge_gap: "Didn't know it",
@@ -72,8 +75,11 @@ export function MistakesPage() {
 
   if (loading) return <NephronLoader />
 
+  const today = localIsoDate(new Date())
+
   return (
     <div className="np-page">
+      {isFriday(today) && <WeeklyDoneCard day={today} />}
       <section className="np-card np-fade" dir="rtl">
         <div className="np-head">
           <div className="np-head-l">
@@ -200,5 +206,36 @@ export function MistakesPage() {
         )}
       </section>
     </div>
+  )
+}
+
+/** Fridays: one tap to tick «مرور هفتگی» on the Today plan after reviewing here. */
+function WeeklyDoneCard({ day }: { day: string }) {
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle')
+  async function markDone() {
+    setState('saving')
+    try {
+      await setPlanCheck(day, 'weekly', true)
+      setState('done')
+    } catch {
+      setState('error')
+    }
+  }
+  return (
+    <section className="np-card np-fade wk-done" dir="rtl">
+      <div>
+        <b className="np-fa">مرور هفتگی امروز (جمعه)</b>
+        <span className="np-small np-fa">
+          دوباره حل کردن سؤال‌های غلط این هفته خودکار تیک می‌خورد. اگر مرورت را این‌جا (کارت‌ها و شکاف‌ها) انجام دادی، خودت تمامش کن.
+        </span>
+      </div>
+      {state === 'done' ? (
+        <span className="wk-done-ok np-fa">✓ ثبت شد</span>
+      ) : (
+        <button type="button" className="np-btn" disabled={state === 'saving'} onClick={() => void markDone()}>
+          {state === 'saving' ? '…' : state === 'error' ? 'دوباره امتحان کن' : 'مرور هفتگی انجام شد ✓'}
+        </button>
+      )}
+    </section>
   )
 }
