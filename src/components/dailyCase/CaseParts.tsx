@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ZoomImage } from '../motion/ZoomImage'
 import { animate, motion } from 'framer-motion'
 import { cleanPassage, renderAnswer } from '../../lib/assistantMarkdown'
 import { getChapterFigureSignedUrl } from '../../lib/storage'
@@ -121,7 +122,7 @@ export function CaseFigure({ s }: { s: CaseSource }) {
   const href = sourceHref(s)
   return (
     <figure className="dc-fig">
-      {url ? <img src={url} alt={s.caption ?? ''} loading="lazy" /> : <div className="dc-fig-ph">{failed ? 'تصویر بارگذاری نشد' : '…'}</div>}
+      {url ? <ZoomImage src={url} alt={s.caption ?? ''} /> : <div className="dc-fig-ph">{failed ? 'تصویر بارگذاری نشد' : '…'}</div>}
       <figcaption dir="auto">
         {s.caption}
         <span className="np-small"> — {s.book}</span>

@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion'
+import { CountUp, SpringBar } from '../motion/primitives'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { listMedications } from '../../lib/api/medications'
 import { listProgressNotes } from '../../lib/api/notes'
@@ -286,12 +288,15 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
           <div className="np-head">
             <h2>کارهای لازم</h2>
             <span className="np-small">
-              {doneCount} از {checklist.length} انجام شد
+              <CountUp value={doneCount} /> از <CountUp value={checklist.length} /> انجام شد
             </span>
+          </div>
+          <div style={{ marginBottom: 10 }}>
+            <SpringBar percent={checklist.length ? (doneCount / checklist.length) * 100 : 0} height={6} />
           </div>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
             {checklist.map((item) => (
-              <li key={item.id}>
+              <motion.li key={item.id} layout transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
                 <label
                   style={{
                     display: 'flex',
@@ -301,6 +306,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                     borderRadius: 12,
                     background: item.resolved ? '#E9F7EF' : '#F4F6FA',
                     cursor: 'pointer',
+                    transition: 'background-color .35s',
                   }}
                 >
                   <input
@@ -316,6 +322,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                         fontWeight: 600,
                         textDecoration: item.resolved ? 'line-through' : undefined,
                         color: item.resolved ? '#5B6B80' : undefined,
+                        transition: 'color .3s',
                       }}
                     >
                       {item.description}
@@ -330,7 +337,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                     )}
                   </span>
                 </label>
-              </li>
+              </motion.li>
             ))}
           </ul>
         </section>

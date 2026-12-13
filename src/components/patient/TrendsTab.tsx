@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { motionAllowed } from '../../lib/motionPref'
 import { listLabEntries } from '../../lib/api/labs'
 import { toShamsi } from '../../lib/shamsi'
 import type { LabEntry } from '../../types/domain'
@@ -57,12 +58,12 @@ export function TrendsTab({ patientId }: Props) {
       ) : (
         <div style={{ width: '100%', height: 320 }}>
           <ResponsiveContainer>
-            <LineChart data={chartData}>
+            <LineChart key={selectedTest ?? ''} data={chartData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="date" tickFormatter={(value: string) => toShamsi(value)} />
               <YAxis domain={['auto', 'auto']} />
               <Tooltip labelFormatter={(label: string) => toShamsi(label)} />
-              <Line type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2} dot />
+              <Line type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2} dot isAnimationActive={motionAllowed()} animationDuration={900} animationEasing="ease-out" />
             </LineChart>
           </ResponsiveContainer>
         </div>

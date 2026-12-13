@@ -1,3 +1,4 @@
+import { ZoomImage } from '../motion/ZoomImage'
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { addImagingEntry, deleteImagingEntry, listImagingEntries, setImagingStoragePath } from '../../lib/api/imaging'
 import { getImagingSignedUrl, uploadImagingFile } from '../../lib/storage'
@@ -245,14 +246,12 @@ export function ImagingTab({ patientId }: Props) {
               </div>
               {urls[entry.id] &&
                 (entry.storagePath && IMAGE_PATH_PATTERN.test(entry.storagePath) ? (
-                  <a href={urls[entry.id]} target="_blank" rel="noreferrer">
-                    <img
-                      src={urls[entry.id]}
-                      alt={entry.category ?? 'Imaging'}
-                      loading="lazy"
-                      style={{ display: 'block', maxWidth: '100%', maxHeight: 360, borderRadius: 12, margin: '8px 0' }}
-                    />
-                  </a>
+                  <ZoomImage
+                    src={urls[entry.id]}
+                    alt={entry.category ?? 'Imaging'}
+                    originalHref={urls[entry.id]}
+                    style={{ display: 'block', maxWidth: '100%', maxHeight: 360, borderRadius: 12, margin: '8px 0' }}
+                  />
                 ) : (
                   <a href={urls[entry.id]} target="_blank" rel="noreferrer">
                     View file
