@@ -12,6 +12,7 @@ export function CrSparkline({ series }: { series: CrSeries }) {
   const coords = sparklineCoords(values, W, H, 3)
   const last = series.points[series.points.length - 1]
   const lastXY = coords[coords.length - 1]
+  const lineLen = Math.ceil(coords.slice(1).reduce((n, [x, y], i) => n + Math.hypot(x - coords[i][0], y - coords[i][1]), 0)) + 1
   const tone = series.trend ?? 'same'
   const title = series.points.map((p) => `${toShamsi(p.date)}: ${p.value}`).join('\n')
   return (
@@ -24,8 +25,9 @@ export function CrSparkline({ series }: { series: CrSeries }) {
             strokeWidth={1.8}
             strokeLinejoin="round"
             strokeLinecap="round"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
+            strokeDasharray={lineLen}
+            initial={{ strokeDashoffset: lineLen }}
+            animate={{ strokeDashoffset: 0 }}
             transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
           />
           <motion.circle

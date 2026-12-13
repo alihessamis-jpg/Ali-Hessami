@@ -55,6 +55,18 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
   }, [fromDay, libraryCards])
 
   useEffect(reload, [reload])
+  // coming back to the app (or this tab) after doing a task elsewhere: refresh so the ring fills by itself
+  useEffect(() => {
+    const onBack = () => {
+      if (document.visibilityState === 'visible') reload()
+    }
+    document.addEventListener('visibilitychange', onBack)
+    window.addEventListener('focus', onBack)
+    return () => {
+      document.removeEventListener('visibilitychange', onBack)
+      window.removeEventListener('focus', onBack)
+    }
+  }, [reload])
   useEffect(() => {
     getCaseForDate(today)
       .then((c) => setCaseId(c?.id ?? null))

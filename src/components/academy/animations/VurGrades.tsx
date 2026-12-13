@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { isolateLatinRuns } from '../../../lib/bidiText'
-import { EASE_OUT } from '../../motion/primitives'
+import { DrawnPath, EASE_OUT } from '../../motion/primitives'
 
 // VUR grading (International Reflux Study) on a schematic VCUG: slide from
 // grade I to V and watch contrast climb, the ureter widen and twist, and the
@@ -138,16 +138,15 @@ export function VurGrades() {
           <motion.path d={path} initial={false} animate={{ d: path, strokeWidth: width + 4 }} stroke="#C5CEDC" fill="none" strokeLinecap="round" transition={{ duration: 0.5 }} />
           <motion.path d={path} initial={false} animate={{ d: path, strokeWidth: width }} stroke="#fff" fill="none" strokeLinecap="round" transition={{ duration: 0.5 }} />
           {/* contrast climbing from the bladder */}
-          <motion.path
+          <DrawnPath
             key={grade}
             d={path}
             stroke={CONTRAST}
             strokeWidth={width}
             fill="none"
             strokeLinecap="round"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: grade === 1 ? 0.62 : 1 }}
-            transition={{ duration: 1.1, ease: EASE_OUT }}
+            progress={grade === 1 ? 0.62 : 1}
+            duration={1.1}
           />
 
           {/* bladder full of contrast */}
