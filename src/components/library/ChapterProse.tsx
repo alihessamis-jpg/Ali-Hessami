@@ -15,6 +15,7 @@ import { renderNephronChart, type NephronChartSpec } from './nephronChart'
 import { QuestionSheet } from './QuestionSheet'
 import { MindMapView } from './MindMapView'
 import { looksLikeAsciiTree, parseAsciiTree } from '../../lib/asciiTree'
+import { looksLikeArrowOutline, parseArrowOutline } from '../../lib/arrowOutline'
 import type { BoardQuestion, LibraryCard, LibraryHighlight } from '../../types/domain'
 
 export interface MakeCardPayload {
@@ -967,6 +968,12 @@ export function ChapterProse({
           // Unreadable layout: keep the original drawing, unwrapped, scrolling sideways.
           return <pre className="ascii-tree">{children}</pre>
         }
+        if (looksLikeArrowOutline(raw)) {
+          const flow = parseArrowOutline(raw)
+          if (flow) return <MindMapView map={flow} />
+        }
+        // Hand-drawn arrow diagrams (↓ ↙ ↘): keep their layout, scroll sideways.
+        if (/[↓↑↙↘←]/.test(raw) && /\n\s{4,}\S/.test(raw)) return <pre className="ascii-tree">{children}</pre>
       }
       return <pre>{children}</pre>
     },

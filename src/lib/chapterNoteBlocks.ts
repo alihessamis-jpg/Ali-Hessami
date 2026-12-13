@@ -40,6 +40,12 @@ export function splitNoteBlocks(note: string): NoteBlock[] {
   let proseLines: string[] = []
   let currentSectionId: string | null = null
   let i = 0
+  // A figure line that sits INSIDE a fenced code block (some imported mind
+  // maps have one) used to cut the fence in two, so everything after it
+  // rendered as one long code block. Such figures now wait until the fence
+  // closes and are shown right after it.
+  let inFence = false
+  let pendingFigures: NoteBlock[] = []
 
   function flushProse() {
     if (proseLines.length > 0) {
@@ -51,6 +57,24 @@ export function splitNoteBlocks(note: string): NoteBlock[] {
 
   while (i < lines.length) {
     const line = lines[i]
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence
+      proseLines.push(line)
+      i++
+      if (!inFence && pendingFigures.length) {
+        flushProse()
+        blocks.push(...pendingFigures)
+        pendingFigures = []
+      }
+      continue
+    }
+    if (inFence) {
+      const inner = line.trim().match(FIGURE_LINE_RE)
+      if (inner) pendingFigures.push({ kind: 'figure', id: inner[3], file: inner[2], caption: inner[1], sectionId: currentSectionId })
+      else proseLines.push(line)
+      i++
+      continue
+    }
     const m = line.match(HEADING_RE)
     if (m) {
       const rawText = m[2].trim()
@@ -118,5 +142,6 @@ export function splitNoteBlocks(note: string): NoteBlock[] {
     i++
   }
   flushProse()
+  blocks.push(...pendingFigures)
   return blocks
 }

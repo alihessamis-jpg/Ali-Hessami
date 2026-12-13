@@ -17,6 +17,8 @@
 // can read reliably -- the caller then falls back to the plain code block.
 
 export interface MindMap {
+  /** 'tree': branches side by side (box drawing). 'flow': numbered steps in order (→ outline). */
+  kind: 'tree' | 'flow'
   root: MindMapNode
   /** Later rows of branches that hang off a line spanning the whole map. */
   stages: { title: string; children: MindMapNode[] }[]
@@ -325,5 +327,5 @@ export function parseAsciiTree(text: string): MindMap | null {
     stages.reduce((n, st) => n + st.title.length + st.children.reduce((m, c) => m + countText(c), 0), 0) +
     wide.reduce((n, l) => n + l.length, 0)
   if (placed < sourceText * 0.8) return null
-  return { root: tree, stages, notes: wide }
+  return { kind: 'tree', root: tree, stages, notes: wide }
 }
