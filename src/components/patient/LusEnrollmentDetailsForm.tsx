@@ -35,6 +35,15 @@ export function LusEnrollmentDetailsForm({ enrollment, onSaved, onCancel }: Prop
   const [withdrawalDate, setWithdrawalDate] = useState(enrollment.withdrawalDate ?? '')
   const [withdrawalReason, setWithdrawalReason] = useState<LusWithdrawalReason | ''>(enrollment.withdrawalReason ?? '')
   const [notes, setNotes] = useState(enrollment.notes ?? '')
+  const [stratum, setStratum] = useState(enrollment.stratum ?? '')
+  const [matchedPair, setMatchedPair] = useState(enrollment.matchedPair ?? '')
+  const [allocatedBy, setAllocatedBy] = useState(enrollment.allocatedBy ?? '')
+  const [usualSchedule, setUsualSchedule] = useState(enrollment.usualHdSchedule ?? '')
+  const [baselineUrine, setBaselineUrine] = useState(String(enrollment.baselineResidualUrineMl ?? ''))
+  const [echoDate, setEchoDate] = useState(enrollment.baselineEchoDate ?? '')
+  const [lvef, setLvef] = useState(String(enrollment.baselineLvefPct ?? ''))
+  const [lvh, setLvh] = useState(!!enrollment.baselineLvh)
+  const [pulmHtn, setPulmHtn] = useState(!!enrollment.baselinePulmonaryHtn)
   const [saving, setSaving] = useState(false)
 
   const eligible = inclusion.length === LUS_INCLUSION_CRITERIA.length && exclusion.length === 0
@@ -62,6 +71,15 @@ export function LusEnrollmentDetailsForm({ enrollment, onSaved, onCancel }: Prop
         studyStatus: status,
         withdrawalDate: status === 'withdrawn' ? withdrawalDate || null : null,
         withdrawalReason: status === 'withdrawn' ? withdrawalReason || null : null,
+        stratum: stratum || null,
+        matchedPair: matchedPair || null,
+        allocatedBy: allocatedBy || null,
+        usualHdSchedule: usualSchedule || null,
+        baselineResidualUrineMl: baselineUrine === '' ? null : Number(baselineUrine),
+        baselineEchoDate: echoDate || null,
+        baselineLvefPct: lvef === '' ? null : Number(lvef),
+        baselineLvh: lvh,
+        baselinePulmonaryHtn: pulmHtn,
       })
     } finally {
       setSaving(false)
@@ -86,6 +104,18 @@ export function LusEnrollmentDetailsForm({ enrollment, onSaved, onCancel }: Prop
           <label className="checkbox-label">
             <input type="checkbox" checked={childAssent} onChange={(e) => setChildAssent(e.target.checked)} />
             Child assent obtained (age-appropriate)
+          </label>
+          <label>
+            Stratum (e.g. baseline post-HD LUS ≥6 / &lt;6 · RUO yes/no)
+            <input value={stratum} onChange={(e) => setStratum(e.target.value)} />
+          </label>
+          <label>
+            Matched pair no.
+            <input value={matchedPair} onChange={(e) => setMatchedPair(e.target.value)} placeholder="e.g. P1" />
+          </label>
+          <label>
+            Allocation done by (independent person)
+            <input value={allocatedBy} onChange={(e) => setAllocatedBy(e.target.value)} />
           </label>
         </div>
       </div>
@@ -145,6 +175,14 @@ export function LusEnrollmentDetailsForm({ enrollment, onSaved, onCancel }: Prop
             <input type="number" value={sessionsPerWeek} onChange={(e) => setSessionsPerWeek(e.target.value)} />
           </label>
           <label>
+            Usual HD days / shift
+            <input value={usualSchedule} onChange={(e) => setUsualSchedule(e.target.value)} placeholder="e.g. Sat-Mon-Wed, morning" />
+          </label>
+          <label>
+            Baseline residual urine (mL/day)
+            <input type="number" value={baselineUrine} onChange={(e) => setBaselineUrine(e.target.value)} />
+          </label>
+          <label>
             No. of antihypertensives at baseline
             <input type="number" value={antihtnCount} onChange={(e) => setAntihtnCount(e.target.value)} />
           </label>
@@ -153,6 +191,25 @@ export function LusEnrollmentDetailsForm({ enrollment, onSaved, onCancel }: Prop
           Baseline antihypertensive drugs &amp; doses
           <input value={antihtn} onChange={(e) => setAntihtn(e.target.value)} placeholder="e.g. amlodipine 5 mg daily" />
         </label>
+        <label>Baseline echocardiography</label>
+        <div className="field-grid">
+          <label>
+            Echo date
+            <input type="date" value={echoDate} onChange={(e) => setEchoDate(e.target.value)} />
+          </label>
+          <label>
+            LVEF (%)
+            <input type="number" value={lvef} onChange={(e) => setLvef(e.target.value)} />
+          </label>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={lvh} onChange={(e) => setLvh(e.target.checked)} />
+            LVH
+          </label>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={pulmHtn} onChange={(e) => setPulmHtn(e.target.checked)} />
+            Pulmonary hypertension
+          </label>
+        </div>
         <label>Comorbidities</label>
         <div className="field-grid">
           {LUS_COMORBIDITIES.map((c) => (
