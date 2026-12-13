@@ -13182,3 +13182,28 @@ td.value-abnormal {
 html.force-reduced-motion .as-dots i,
 html.force-reduced-motion .as-wave-dot,
 html.force-reduced-motion .as-ans.streaming > :last-child::after { animation: none !important; }
+
+/* Skeleton loading (NephronLoader compact) */
+.sk-wrap { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
+.sk-row { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #fff; border: 1px solid #EEF0F3; animation: fade-in-up 0.35s both; }
+.sk { display: block; border-radius: 8px; background: linear-gradient(90deg, #EEF1F5 0%, #F7F9FB 40%, #EEF1F5 80%); background-size: 220% 100%; animation: sk-shimmer 1.3s linear infinite; }
+.sk-av { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; }
+.sk-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.sk-l1 { height: 12px; width: 62%; }
+.sk-l2 { height: 10px; width: 38%; }
+@keyframes sk-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none !important; } }
+html.force-reduced-motion .sk { animation: none !important; }
+
+/* Quiz answers: correct pops, wrong shakes */
+.quiz-option { transition: background-color 0.25s, border-color 0.25s, color 0.25s, transform 0.12s; }
+.quiz-option:active:not(:disabled) { transform: scale(0.985); }
+.quiz-option.correct { animation: quiz-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.quiz-option.incorrect { animation: quiz-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes quiz-pop { 0% { transform: scale(1); } 45% { transform: scale(1.025); } 100% { transform: scale(1); } }
+@keyframes quiz-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-5px); }
+  40%, 60% { transform: translateX(5px); }
+}

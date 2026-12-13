@@ -36,10 +36,10 @@ export function DailyVerseCard({
       </div>
 
       <div className="vs-beyt">
-        <p className="vs-mesra">
+        <p className="vs-mesra" dir="rtl">
           <WordReveal text={line1} delay={0.25} />
         </p>
-        <p className="vs-mesra vs-mesra-2">
+        <p className="vs-mesra vs-mesra-2" dir="rtl">
           <WordReveal text={line2} delay={0.25 + line1.split(/\s+/).length * 0.07 + 0.15} />
         </p>
       </div>

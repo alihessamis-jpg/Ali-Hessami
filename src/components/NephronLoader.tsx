@@ -16,6 +16,22 @@ const URETER_L = 'M22.5 27 C26 28 27 31 27 36 L27 62'
 const URETER_R = 'M41.5 33 C38 34 37 37 37 42 L37 64'
 
 export function NephronLoader({ label = 'Loading…', compact = false }: { label?: string; compact?: boolean }) {
+  // Inside a tab/panel: skeleton rows in the shape of content, instead of a spinner.
+  if (compact) {
+    return (
+      <div className="sk-wrap" role="status" aria-live="polite" aria-label={label}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="sk-row" style={{ animationDelay: `${i * 0.08}s` }}>
+            <span className="sk sk-av" />
+            <span className="sk-lines">
+              <span className="sk sk-l1" />
+              <span className="sk sk-l2" />
+            </span>
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className={`nl-loader${compact ? ' nl-loader--compact' : ''}`} role="status" aria-live="polite">
       <div className="nl-badge-box" aria-hidden="true">

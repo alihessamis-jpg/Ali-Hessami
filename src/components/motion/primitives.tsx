@@ -114,11 +114,24 @@ export function DrawCheck({ size = 18, color = 'currentColor', delay = 0 }: { si
  * Text that appears word by word (for short lines like a beyt).
  * Words keep their natural order so RTL/LTR flow is untouched.
  */
-export function WordReveal({ text, delay = 0, step = 0.07, className }: { text: string; delay?: number; step?: number; className?: string }) {
+export function WordReveal({
+  text,
+  delay = 0,
+  step = 0.07,
+  className,
+  dir = 'rtl',
+}: {
+  text: string
+  delay?: number
+  step?: number
+  className?: string
+  /** words are inline-blocks (bidi-neutral), so the run needs an explicit direction */
+  dir?: 'rtl' | 'ltr'
+}) {
   const words = text.split(/(\s+)/)
   let n = 0
   return (
-    <span className={className}>
+    <span className={className} dir={dir}>
       {words.map((w, i) => {
         if (/^\s+$/.test(w)) return w
         const d = delay + n++ * step
