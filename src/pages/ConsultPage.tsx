@@ -12,6 +12,7 @@ import { useAssistant } from '../components/assistant/AssistantProvider'
 import { AutoTextarea } from '../components/AutoTextarea'
 import type { AttendingConsult, AttendingConsultDraft, Patient } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
+import { MarkdownSection } from '../components/MarkdownSection'
 
 // One consult (/consults/:id, or /consults/new[?patientId=]): the case, your
 // opinion, the attending's opinion and the outcome; then a side-by-side
@@ -303,11 +304,19 @@ export function ConsultPage() {
               <div className="cn-cmp-cols">
                 <div className="cn-cmp mine">
                   <b>Me</b>
-                  <p dir="auto">{mine?.trim() || '—'}</p>
+                  {mine?.trim() ? (
+                    <div dir="auto"><MarkdownSection text={mine} sectionKey={`cmp-${title}-mine`} /></div>
+                  ) : (
+                    <p>—</p>
+                  )}
                 </div>
                 <div className="cn-cmp theirs">
                   <b>Attending</b>
-                  <p dir="auto">{theirs?.trim() || '—'}</p>
+                  {theirs?.trim() ? (
+                    <div dir="auto"><MarkdownSection text={theirs} sectionKey={`cmp-${title}-theirs`} /></div>
+                  ) : (
+                    <p>—</p>
+                  )}
                 </div>
               </div>
             </div>
