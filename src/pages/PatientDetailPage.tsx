@@ -324,12 +324,12 @@ export function PatientDetailPage() {
 
       <section className="pd-card np-fade">
         <div className="pd-id">
-          <span className={`pd-avatar ${sexTone}`} aria-hidden="true">
+          <motion.span layoutId={`pt-av-${patient.id}`} className={`pd-avatar ${sexTone}`} aria-hidden="true" transition={{ type: 'spring', stiffness: 380, damping: 34 }}>
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21a8 8 0 0 1 16 0" />
             </svg>
-          </span>
+          </motion.span>
           <div className="pd-id-main">
             <span className="pd-name fa" dir="auto">
               {patient.name}

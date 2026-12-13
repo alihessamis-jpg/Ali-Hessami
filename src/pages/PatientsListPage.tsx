@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createPatient, listPatients, resolvePedsHistory, updatePatient } from '../lib/api/patients'
@@ -283,9 +284,9 @@ export function PatientsListPage() {
                 className={critical ? 'pl-card crit' : 'pl-card'}
                 style={{ animationDelay: `${Math.min(i, 8) * 0.05}s` }}
               >
-                <span className={`pl-av ${female ? 'f' : male ? 'm' : ''}`}>
+                <motion.span layoutId={`pt-av-${p.id}`} className={`pl-av ${female ? 'f' : male ? 'm' : ''}`} transition={{ type: 'spring', stiffness: 380, damping: 34 }}>
                   <PersonIcon />
-                </span>
+                </motion.span>
                 <span className="pl-info">
                   <span className="pl-name" dir="auto">
                     {p.name}

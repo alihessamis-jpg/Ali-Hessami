@@ -384,6 +384,9 @@ export function LibraryPage() {
                 My topics
               </button>
             </div>
+            <Link to="/academy/physiology" className="np-btn ghost sm lib-anim-link np-fa" title="انیمیشن‌های فیزیولوژی">
+              ▶ انیمیشن‌ها
+            </Link>
             <div className="lib-more">
               <button
                 type="button"

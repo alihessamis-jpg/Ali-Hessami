@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { sparklineCoords, type CrSeries } from '../../lib/crTrend'
 import { toShamsi } from '../../lib/shamsi'
 
@@ -17,8 +18,25 @@ export function CrSparkline({ series }: { series: CrSeries }) {
     <span className={`pl-cr ${tone}`} title={`Creatinine${series.unit ? ` (${series.unit})` : ''}\n${title}`} dir="ltr">
       {coords.length > 1 && (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <polyline points={coords.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
-          <circle cx={lastXY[0]} cy={lastXY[1]} r={2.6} />
+          <motion.polyline
+            points={coords.map(([x, y]) => `${x},${y}`).join(' ')}
+            fill="none"
+            strokeWidth={1.8}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          />
+          <motion.circle
+            cx={lastXY[0]}
+            cy={lastXY[1]}
+            r={2.6}
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: 0.7, type: 'spring', stiffness: 500, damping: 20 }}
+            style={{ originX: `${lastXY[0]}px`, originY: `${lastXY[1]}px` }}
+          />
         </svg>
       )}
       <span className="pl-cr-val">

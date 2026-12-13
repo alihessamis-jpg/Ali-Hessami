@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { buildBpReferenceCurve, type Sex } from '../../lib/growth'
 import { toShamsi } from '../../lib/shamsi'
+import { motionAllowed } from '../../lib/motionPref'
 
 interface PatientBpPoint {
   ageYears: number
@@ -101,7 +102,9 @@ function BpSubChart({
               stroke="#2563eb"
               strokeWidth={2.5}
               dot={{ r: 4, fill: '#2563eb' }}
-              isAnimationActive={false}
+              isAnimationActive={motionAllowed()}
+              animationDuration={900}
+              animationEasing="ease-out"
             />
           </ComposedChart>
         </ResponsiveContainer>

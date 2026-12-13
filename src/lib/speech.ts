@@ -238,11 +238,14 @@ export function useVoiceInput(transcribe: (wavBase64: string) => Promise<string>
   const rec = useRef<{ ctx: AudioContext; stream: MediaStream | null; proc: ScriptProcessorNode | null; chunks: Float32Array[]; timer: number } | null>(null)
   const cbs = useRef({ transcribe, onText })
   cbs.current = { transcribe, onText }
+  // live input loudness 0..1 (RMS of the latest audio chunk) — read by the waveform, no re-renders
+  const level = useRef(0)
 
   const teardown = useCallback(() => {
     const r = rec.current
     if (!r) return null
     window.clearInterval(r.timer)
+    level.current = 0
     r.proc?.disconnect()
     r.stream?.getTracks().forEach((t) => t.stop())
     const rate = r.ctx.sampleRate
@@ -305,7 +308,13 @@ export function useVoiceInput(transcribe: (wavBase64: string) => Promise<string>
       r.stream = stream
       const src = ctx.createMediaStreamSource(stream)
       const proc = ctx.createScriptProcessor(4096, 1, 1)
-      proc.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))
+      proc.onaudioprocess = (e) => {
+        const data = e.inputBuffer.getChannelData(0)
+        r.chunks.push(new Float32Array(data))
+        let sum = 0
+        for (let i = 0; i < data.length; i += 4) sum += data[i] * data[i]
+        level.current = Math.min(1, Math.sqrt(sum / (data.length / 4)) * 6)
+      }
       src.connect(proc)
       proc.connect(ctx.destination) // output stays silent; needed for processing to run
       r.proc = proc
@@ -328,5 +337,20 @@ export function useVoiceInput(transcribe: (wavBase64: string) => Promise<string>
   }, [teardown])
 
   useEffect(() => () => void teardown(), [teardown])
-  return { state, seconds, error, errorDetail, start, stop, cancel, supported: recordingSupported() }
+  const getLevel = useCallback(() => level.current, [])
+  return { state, seconds, error, errorDetail, start, stop, cancel, getLevel, supported: recordingSupported() }
+}
+
+/** True while text-to-speech is talking (polled; the API has no reliable events across iOS/Chrome). */
+export function useSpeechActive(enabled: boolean): boolean {
+  const [active, setActive] = useState(false)
+  useEffect(() => {
+    if (!enabled || !speechSupported()) {
+      setActive(false)
+      return
+    }
+    const id = window.setInterval(() => setActive(window.speechSynthesis.speaking), 300)
+    return () => window.clearInterval(id)
+  }, [enabled])
+  return active
 }

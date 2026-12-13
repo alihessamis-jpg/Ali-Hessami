@@ -50,6 +50,7 @@ const ThesisFormPage = lazyPage(() => import('./pages/ThesisFormPage'), 'ThesisF
 const ExportPage = lazyPage(() => import('./pages/ExportPage'), 'ExportPage')
 const CvPage = lazyPage(() => import('./pages/CvPage'), 'CvPage')
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage')
+const PhysiologyLabPage = lazyPage(() => import('./pages/PhysiologyLabPage'), 'PhysiologyLabPage')
 const AssistantPage = lazyPage(() => import('./pages/AssistantPage'), 'AssistantPage')
 
 function protect(element: ReactElement) {
@@ -111,6 +112,7 @@ export function App() {
           <Route path="/academy/weekly" element={protect(<WeeklyReportPage />)} />
           <Route path="/academy/stats" element={protect(<ChapterStatsPage />)} />
           <Route path="/academy/exam-plan" element={protect(<ExamPlanPage />)} />
+          <Route path="/academy/physiology" element={protect(<PhysiologyLabPage />)} />
           <Route path="/academy/:id" element={protect(<AcademyTopicPage />)} />
           <Route path="/high-yield" element={protect(<HighYieldPage />)} />
           <Route path="/study" element={protect(<StudyHubPage />)} />

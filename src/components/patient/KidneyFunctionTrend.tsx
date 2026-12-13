@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { kdigoStage, schwartzEGFR } from '../../lib/formulas'
 import { toShamsi } from '../../lib/shamsi'
+import { motionAllowed } from '../../lib/motionPref'
 import type { LabEntry, Patient } from '../../types/domain'
 
 interface Props {
@@ -184,7 +185,7 @@ export function KidneyFunctionTrend({ labEntries, patient }: Props) {
       ) : (
         <div style={{ width: '100%', height: 260 }}>
           <ResponsiveContainer>
-            <AreaChart data={series} margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
+            <AreaChart key={metric} data={series} margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
               <defs>
                 <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor="#1E5BD8" stopOpacity={0.16} />
@@ -234,7 +235,9 @@ export function KidneyFunctionTrend({ labEntries, patient }: Props) {
                 fill={`url(#${gradientId})`}
                 dot={{ r: 5, fill: '#1E5BD8', stroke: '#fff', strokeWidth: 2 }}
                 activeDot={{ r: 6 }}
-                isAnimationActive={false}
+                isAnimationActive={motionAllowed()}
+                animationDuration={900}
+                animationEasing="ease-out"
               />
             </AreaChart>
           </ResponsiveContainer>
