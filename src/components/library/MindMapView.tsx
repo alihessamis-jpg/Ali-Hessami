@@ -3,9 +3,10 @@ import type { ReactNode } from 'react'
 import { blockDir, isLatinOnly, tokenizeBidi } from '../../lib/bidiText'
 import { toPersianDigits } from '../../lib/shamsi'
 
-// Draws a chapter-note mind map (parsed from its box-drawing source by
-// lib/asciiTree) as nested cards: the topic on top, each main branch as a
-// numbered card in reading order, its sub-branches inside it. Works the same
+// Draws a chapter-note mind map as nested cards. Box-drawing trees
+// (lib/asciiTree) get: the topic on top, each main branch as a
+// numbered card in reading order, its sub-branches inside it. "→" outlines
+// (lib/arrowOutline) get numbered steps in order, joined by a line. Works the same
 // on a phone (one column) and an iPad (a grid), with no sideways scrolling.
 
 /**
@@ -77,7 +78,78 @@ function Row({ nodes }: { nodes: MindMapNode[] }) {
   )
 }
 
+/** One sub-item of a flow step: "label: text", with its own sub-items. */
+function FlowSub({ node }: { node: MindMapNode }) {
+  return (
+    <li>
+      <div className="mmf-sub">
+        <Txt as="b" text={node.title.replace(/^•\s*/, '')} />
+        {node.body.map((l, i) => (
+          <Txt key={i} text={l} />
+        ))}
+      </div>
+      {node.children.length > 0 && (
+        <ul className="mmf-subs">
+          {node.children.map((c, i) => (
+            <FlowSub key={i} node={c} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function FlowSteps({ steps, start = 0 }: { steps: MindMapNode[]; start?: number }) {
+  return (
+    <ol className="mmf-steps">
+      {steps.map((st, i) => (
+        <li key={i} className="mmf-step" style={{ ['--mm-c' as string]: BRANCH_COLORS[(start + i) % BRANCH_COLORS.length] }}>
+          <span className="mm-num">{toPersianDigits(String(i + 1))}</span>
+          <div className="mmf-card">
+            <Txt as="b" text={st.title} />
+            {st.body.map((l, j) => (
+              <Txt key={j} text={l} />
+            ))}
+            {st.children.length > 0 && (
+              <ul className="mmf-subs">
+                {st.children.map((c, j) => (
+                  <FlowSub key={j} node={c} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** A "→" outline: the topic, then numbered steps in order joined by a line. */
+function FlowView({ map }: { map: MindMap }) {
+  return (
+    <div className="mm mmf" dir="rtl" role="figure" aria-label={`نقشهٔ ذهنی${map.root.title ? `: ${map.root.title}` : ''}`}>
+      {map.root.title && (
+        <div className="mm-root">
+          <Txt as="b" text={map.root.title} />
+        </div>
+      )}
+      <FlowSteps steps={map.root.children} />
+      {map.stages.map((st, i) => (
+        <div key={i} className="mm-stage">
+          {st.title && (
+            <div className="mm-root sub">
+              <Txt as="b" text={st.title} />
+            </div>
+          )}
+          <FlowSteps steps={st.children} start={i + 2} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function MindMapView({ map }: { map: MindMap }) {
+  if (map.kind === 'flow') return <FlowView map={map} />
   return (
     <div className="mm" dir="rtl" role="figure" aria-label={`نقشهٔ ذهنی: ${map.root.title}`}>
       <div className="mm-root">

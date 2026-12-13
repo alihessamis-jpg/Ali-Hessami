@@ -12824,3 +12824,105 @@ button.kb-chip { border: 0; cursor: pointer; min-height: 32px; }
   .kb-card { padding: 14px; border-radius: 22px; }
   .kb-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* "→" outline mind maps (lib/arrowOutline): numbered steps joined by a line. */
+.mmf-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+/* the line joining the step numbers */
+.mmf-steps::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  inset-inline-start: 11px;
+  width: 2px;
+  background: #d3deee;
+}
+.mmf-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  position: relative;
+}
+.mmf-step .mm-num {
+  margin-top: 6px;
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 3px var(--bg, #eef4fb);
+}
+.mmf-card {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d7e5f7);
+  border-radius: 12px;
+  padding: 5px 12px;
+  font-size: 0.92em;
+  line-height: 1.7;
+}
+.mmf-card > b {
+  display: block;
+  color: var(--mm-c);
+  font-size: 1.02em;
+}
+.mmf-card > b bdi {
+  color: inherit;
+}
+.mmf-subs {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--mm-c, #1f6feb) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mmf-sub b {
+  color: var(--text, #10213f);
+}
+.mmf-sub > b + p {
+  display: inline;
+}
+.mmf-sub > b::after {
+  content: ' ';
+}
+.mmf-sub > b:has(+ p)::after {
+  content: ': ';
+}
+.mmf .mm-stage {
+  margin-top: 10px;
+}
+.prose .mmf-steps,
+.prose .mmf-subs,
+.academy-markdown .mmf-steps,
+.academy-markdown .mmf-subs {
+  margin-inline: 0;
+  padding-inline-start: 0;
+}
+.prose .mmf-subs,
+.academy-markdown .mmf-subs {
+  padding-inline-start: 10px;
+}
+.prose .mmf-step,
+.prose .mmf-subs li,
+.academy-markdown .mmf-step,
+.academy-markdown .mmf-subs li {
+  margin: 0;
+  padding: 0;
+}
+.mmf-step::marker,
+.mmf-subs li::marker {
+  content: none;
+}
+.mmf-card b,
+.mmf-card p {
+  text-align: right;
+}
