@@ -11,6 +11,7 @@ import { toShamsi } from '../../lib/shamsi'
 import { matchesSearch } from '../../lib/textFilter'
 import type { AttendingConsult, AttendingConsultDraft, ConsultSetting, Patient } from '../../types/domain'
 import { NephronLoader } from '../NephronLoader'
+import { MarkdownSection } from '../MarkdownSection'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -272,17 +273,29 @@ export function AttendingConsultsPanel() {
               </div>
               {openId === c.id && (
                 <div>
-                  {c.chiefComplaint && <p><strong>Chief complaint:</strong> {c.chiefComplaint}</p>}
-                  {c.historySummary && <p><strong>History:</strong> {c.historySummary}</p>}
-                  {c.examSummary && <p><strong>Exam:</strong> {c.examSummary}</p>}
-                  {c.labsSummary && <p><strong>Labs:</strong> {c.labsSummary}</p>}
-                  {c.yourAssessment && <p><strong>Your assessment:</strong> {c.yourAssessment}</p>}
-                  {c.attendingApproach && (
-                    <p className="value-abnormal">
-                      <strong>Attending's approach:</strong> {c.attendingApproach}
-                    </p>
-                  )}
-                  {c.notes && <p><strong>Notes:</strong> {c.notes}</p>}
+                  {(
+                    [
+                      ['Chief complaint', c.chiefComplaint, false],
+                      ['Consult question', c.consultQuestion, false],
+                      ['History', c.historySummary, false],
+                      ['Exam', c.examSummary, false],
+                      ['Labs', c.labsSummary, false],
+                      ['Your assessment', c.yourAssessment, false],
+                      ['Your plan', c.yourPlan, false],
+                      ["Attending's approach", c.attendingApproach, true],
+                      ["Attending's plan", c.attendingPlan, true],
+                      ['Notes', c.notes, false],
+                    ] as Array<[string, string | null | undefined, boolean]>
+                  )
+                    .filter(([, text]) => text?.trim())
+                    .map(([label, text, attending]) => (
+                      <section key={label} className={attending ? 'value-abnormal' : undefined} style={{ margin: '10px 0' }}>
+                        <strong>{label}</strong>
+                        <div dir="auto" style={{ marginTop: 4 }}>
+                          <MarkdownSection text={text!} sectionKey={`consult-${c.id}-${label}`} />
+                        </div>
+                      </section>
+                    ))}
                   <div className="form-actions">
                     {c.builtCaseId ? (
                       <span className="status-badge status-badge--dialysis">Teaching case built ✓</span>
