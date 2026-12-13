@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { VoiceWave } from '../motion/VoiceWave'
 import {
   answerPlainText,
   askAssistant,
@@ -21,6 +23,7 @@ import {
   speechSupported,
   stopSpeaking,
   unlockSpeech,
+  useSpeechActive,
   useVoiceInput,
   voicesReady,
 } from '../../lib/speech'
@@ -107,6 +110,7 @@ export function AssistantChat({
   const [busy, setBusy] = useState(false)
   const [speakOn, setSpeakOn] = useState(getSpeakPref)
   const speakRef = useRef(speakOn)
+  const speaking = useSpeechActive(speakOn)
   speakRef.current = speakOn
   const [voiceNote, setVoiceNote] = useState<string | null>(null)
   const [persianVoice, setPersianVoice] = useState(false)
@@ -487,6 +491,32 @@ export function AssistantChat({
       )}
 
       {voiceNote && <p className="as-voice-note">{voiceNote}</p>}
+      <AnimatePresence>
+        {(voice.state === 'recording' || speaking) && (
+          <motion.div
+            className={`as-wave${voice.state === 'recording' ? ' rec' : ''}`}
+            initial={{ opacity: 0, y: 8, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: 'auto' }}
+            exit={{ opacity: 0, y: 8, height: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {voice.state === 'recording' ? (
+              <>
+                <span className="as-wave-dot" aria-hidden="true" />
+                <VoiceWave mode="mic" getLevel={voice.getLevel} label="در حال ضبط صدا" />
+                <span className="as-wave-t">{voice.seconds.toLocaleString('fa-IR')}″</span>
+              </>
+            ) : (
+              <>
+                <VoiceWave mode="speak" label="در حال خواندن پاسخ" />
+                <button type="button" className="as-mini" onClick={() => stopSpeaking()}>
+                  توقف صدا
+                </button>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
       {engine && (
         <div className={busy ? 'as-engine-status live' : 'as-engine-status'} role="status" aria-live="polite" title={engine.model}>
           <span className="as-engine-dot" aria-hidden="true" />
@@ -606,8 +636,17 @@ function AnswerBubble({
           </div>
         )}
         {m.notice && <p className="as-engine-notice">{m.notice}</p>}
-        {m.pending && !m.text && <p className="as-hint">در حال جست‌وجو در منابع…</p>}
-        {m.text && <div className="as-ans" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />}
+        {m.pending && !m.text && (
+          <p className="as-hint as-searching">
+            در حال جست‌وجو در منابع
+            <span className="as-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          </p>
+        )}
+        {m.text && <div className={m.pending ? 'as-ans streaming' : 'as-ans done'} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />}
         {m.error && <p className="as-err">{m.error}</p>}
         {m.stop === 'truncated' && <p className="as-hint">(پاسخ کوتاه شد)</p>}
 

@@ -13150,3 +13150,35 @@ td.value-abnormal {
   color: #fff; font: inherit; font-weight: 700; display: inline-flex; align-items: center; text-decoration: none; cursor: pointer;
 }
 .dc-fig .zi-thumb { width: 100%; }
+
+/* Assistant: message entrance, streaming caret, citation pop, voice waveform */
+.as-msg { animation: as-msg-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes as-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.as-ans.streaming > :last-child::after {
+  content: ''; display: inline-block; width: 0.45em; height: 1em; margin-inline-start: 3px; vertical-align: -0.15em;
+  border-radius: 2px; background: currentColor; opacity: 0.5; animation: as-caret 0.9s steps(2, start) infinite;
+}
+@keyframes as-caret { to { visibility: hidden; } }
+.as-ans.done .cite { animation: as-cite-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes as-cite-pop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+.as-searching { display: inline-flex; align-items: center; gap: 6px; }
+.as-dots { display: inline-flex; gap: 3px; }
+.as-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: as-dot 1.1s ease-in-out infinite; }
+.as-dots i:nth-child(2) { animation-delay: 0.15s; }
+.as-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes as-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.as-wave {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px 14px; border-radius: 16px;
+  background: #fff; border: 1px solid var(--as-line, #E6E8EC); color: var(--as-teal, #0f8b8d); overflow: hidden;
+}
+.as-wave.rec { color: #C0362C; }
+.as-wave-dot { width: 10px; height: 10px; border-radius: 50%; background: #C0362C; flex-shrink: 0; animation: pulse-glow 1.2s ease-in-out infinite; }
+.as-wave-t { font-weight: 800; font-size: 13px; min-width: 2.5em; text-align: center; }
+.vw { flex: 1; display: flex; align-items: center; gap: 3px; height: 32px; direction: ltr; }
+.vw-bar { flex: 1; height: 100%; max-width: 6px; border-radius: 3px; background: currentColor; transform: scaleY(0.08); transform-origin: center; transition: transform 0.08s linear; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .as-dots i, .as-wave-dot, .as-ans.streaming > :last-child::after { animation: none !important; }
+}
+html.force-reduced-motion .as-dots i,
+html.force-reduced-motion .as-wave-dot,
+html.force-reduced-motion .as-ans.streaming > :last-child::after { animation: none !important; }
