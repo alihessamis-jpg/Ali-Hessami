@@ -1,5 +1,5 @@
 import { animate, motion, useInView, useMotionValue, useTransform } from 'framer-motion'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { toPersianDigits } from '../../lib/shamsi'
 
@@ -61,6 +61,8 @@ export function ProgressRing({
   const r = (size - stroke) / 2
   const p = Math.max(0, Math.min(100, percent))
   const done = p >= 100
+  // real lengths, not pathLength: iOS Safari mis-draws pathLength-normalised dashes
+  const circ = 2 * Math.PI * r
   return (
     <motion.div
       className="mo-ring"
@@ -77,19 +79,23 @@ export function ProgressRing({
           cy={size / 2}
           r={r}
           fill="none"
+          stroke={done ? doneColor : color}
           strokeWidth={stroke}
           strokeLinecap="round"
+          strokeDasharray={circ}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: p / 100, stroke: done ? doneColor : color }}
-          transition={{ pathLength: { duration: 0.9, ease: EASE_OUT }, stroke: { duration: 0.3 } }}
-          style={{ opacity: p === 0 ? 0 : 1 }}
+          initial={{ strokeDashoffset: circ }}
+          animate={{ strokeDashoffset: circ * (1 - p / 100) }}
+          transition={{ duration: 0.9, ease: EASE_OUT }}
+          style={{ opacity: p === 0 ? 0 : 1, transition: 'stroke 0.3s' }}
         />
       </svg>
       <div className="mo-ring-center">{children}</div>
     </motion.div>
   )
 }
+
+const CHECK_LEN = 20 // length of the check path below (≈19.7)
 
 /** A check mark that draws itself in. */
 export function DrawCheck({ size = 18, color = 'currentColor', delay = 0 }: { size?: number; color?: string; delay?: number }) {
@@ -102,8 +108,9 @@ export function DrawCheck({ size = 18, color = 'currentColor', delay = 0 }: { si
         strokeWidth={3}
         strokeLinecap="round"
         strokeLinejoin="round"
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: 1 }}
+        strokeDasharray={CHECK_LEN}
+        initial={{ strokeDashoffset: CHECK_LEN }}
+        animate={{ strokeDashoffset: 0 }}
         transition={{ duration: 0.32, ease: EASE_OUT, delay }}
       />
     </svg>
@@ -180,5 +187,35 @@ export function SpringBar({ percent, color = '#0B8A5F', height = 8 }: { percent:
     <div className="mo-bar" style={{ height }}>
       <motion.div className="mo-bar-fill" style={{ width, background: color }} />
     </div>
+  )
+}
+
+/**
+ * An SVG path that draws itself from 0 to `progress` (0..1) of its length.
+ * Measures the real length (pathLength is unreliable on iOS Safari).
+ */
+export function DrawnPath({
+  d,
+  progress = 1,
+  duration = 0.8,
+  delay = 0,
+  ...rest
+}: { d: string; progress?: number; duration?: number; delay?: number } & Omit<SVGProps<SVGPathElement>, 'd' | 'ref' | 'onAnimationStart' | 'onDrag' | 'onDragStart' | 'onDragEnd' | 'style'>) {
+  const ref = useRef<SVGPathElement>(null)
+  const [len, setLen] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (ref.current) setLen(ref.current.getTotalLength())
+  }, [d])
+  return (
+    <motion.path
+      ref={ref}
+      d={d}
+      {...(rest as object)}
+      strokeDasharray={len ?? undefined}
+      initial={len == null ? false : { strokeDashoffset: len }}
+      animate={len == null ? undefined : { strokeDashoffset: len * (1 - progress) }}
+      transition={{ duration, delay, ease: EASE_OUT }}
+      style={{ visibility: len == null ? 'hidden' : 'visible' }}
+    />
   )
 }

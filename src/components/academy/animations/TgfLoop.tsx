@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import { usePrefersReducedMotion } from '../../../hooks/usePrefersReducedMotion'
 import { isolateLatinRuns } from '../../../lib/bidiText'
-import { EASE_OUT } from '../../motion/primitives'
+import { DrawnPath, EASE_OUT } from '../../motion/primitives'
 
 // Tubuloglomerular feedback: change the NaCl reaching the macula densa and
 // watch the afferent arteriole respond. Qualitative only.
@@ -122,15 +122,12 @@ export function TgfLoop() {
           <AnimatePresence mode="wait">
             {lvl !== 'normal' && (
               <motion.g key={lvl} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <motion.path
+                <DrawnPath
                   d="M186 100 C160 86 140 96 120 112"
                   stroke={lvl === 'high' ? '#C0362C' : '#0B8A5F'}
                   strokeWidth="2.5"
-                  strokeDasharray="5 5"
                   fill="none"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.6 }}
+                  duration={0.6}
                 />
                 <text x="132" y="84" className="anl-tr" textAnchor="middle">
                   {lvl === 'high' ? 'adenosine' : 'NO · PG · renin'}
