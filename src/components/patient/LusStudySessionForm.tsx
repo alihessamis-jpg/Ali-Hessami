@@ -13,7 +13,12 @@ import {
   newTargetWeight,
   bpGatePassed,
   STUDY_DAYS,
+  isLongInterdialyticInterval,
+  primaryAnalysisExclusions,
+  PRIMARY_EXCLUSION_LABELS,
+  suggestedDryWeightStepKg,
 } from '../../lib/lusStudy'
+import { LUS_COINTERVENTIONS } from '../../lib/lusStudyEnrollment'
 import { formatAge, yearsSince } from '../../lib/patientAge'
 import { ageInMonths, ageInYears, heightForAgePercentile, normalizeSex } from '../../lib/growth'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
@@ -102,6 +107,12 @@ const EXTRA_TEXT_KEYS = [
   'labPotassium',
   'labNtProbnp',
   'adjustmentStep',
+  'interdialyticIntervalHours',
+  'dialysisMachine',
+  'dwDecidedBy',
+  'blindedReader',
+  'blindedPreLusTotal',
+  'blindedPostLusTotal',
 ] as const
 type ExtraTextKey = (typeof EXTRA_TEXT_KEYS)[number]
 const EXTRA_TEXT_STRING_KEYS: ExtraTextKey[] = [
@@ -111,6 +122,9 @@ const EXTRA_TEXT_STRING_KEYS: ExtraTextKey[] = [
   'postIvcImpression',
   'antihypertensiveChangeNote',
   'adverseEventNote',
+  'dialysisMachine',
+  'dwDecidedBy',
+  'blindedReader',
 ]
 
 const EXTRA_BOOL_KEYS = [
@@ -121,6 +135,10 @@ const EXTRA_BOOL_KEYS = [
   'hospitalization',
   'extraDialysisSession',
   'adjustmentImplemented',
+  'currentRespInfection',
+  'fever',
+  'decisionMakerSawLus',
+  'clipsSaved',
 ] as const
 type ExtraBoolKey = (typeof EXTRA_BOOL_KEYS)[number]
 
@@ -284,6 +302,7 @@ export function LusStudySessionForm({
     return init
   })
   const [intradialyticSymptoms, setIntradialyticSymptoms] = useState<string[]>(existing?.intradialyticSymptoms ?? [])
+  const [cointerventions, setCointerventions] = useState<string[]>(existing?.cointerventions ?? [])
   const setX = (k: ExtraTextKey, v: string) => setExtra((prev) => ({ ...prev, [k]: v }))
   const setF = (k: ExtraBoolKey, v: boolean) => setFlags((prev) => ({ ...prev, [k]: v }))
   const xNum = (k: ExtraTextKey) => toNum(extra[k])
@@ -348,9 +367,23 @@ export function LusStudySessionForm({
             intradialyticHypotension,
             intradialyticMuscleCramp,
             investigatorVolumeAssessment: investigatorVolumeAssessment || null,
+            respiratoryInfectionOrFever: flags.currentRespInfection || flags.fever,
+            bpGatePassed: bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension),
           })
         : null,
-    [showPostHd, studyGroup, computed.postLusTotal, computed.postIvcMaxBsa, intradialyticHypotension, intradialyticMuscleCramp, investigatorVolumeAssessment]
+    [
+      showPostHd,
+      studyGroup,
+      computed.postLusTotal,
+      computed.postIvcMaxBsa,
+      intradialyticHypotension,
+      intradialyticMuscleCramp,
+      investigatorVolumeAssessment,
+      flags.currentRespInfection,
+      flags.fever,
+      postHdSbp,
+      postHdDbp,
+    ]
   )
 
   const derivedExtra = useMemo(() => {
@@ -386,6 +419,14 @@ export function LusStudySessionForm({
         showPostHd ? toNum(postHdWeightKg) : null
       ),
       newTarget: showPostHd ? newTargetWeight(target, decision, toNum(dryWeightAdjustmentKg)) : null,
+      stepKg: suggestedDryWeightStepKg(target),
+      longInterval: isLongInterdialyticInterval(xNum('interdialyticIntervalHours')),
+      exclusions: primaryAnalysisExclusions({
+        currentRespInfection: flags.currentRespInfection,
+        fever: flags.fever,
+        lusImageQuality: extra.lusImageQuality || null,
+        studyDay: xNum('studyDay'),
+      }),
       bpGate: showPostHd ? bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension) : null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,6 +450,7 @@ export function LusStudySessionForm({
     postHdSbp,
     postHdDbp,
     extra,
+    flags,
     lusGuidedDecision,
     dryWeightAdjustmentKg,
     dialysisDurationHours,
@@ -423,9 +465,17 @@ export function LusStudySessionForm({
     if (suggestion && !lusGuidedDecision) {
       setLusGuidedDecision(suggestion.decision === 'review' ? '' : suggestion.decision)
       setDryWeightReassessmentNeeded(suggestion.decision !== 'no_change')
+      if ((suggestion.decision === 'decrease' || suggestion.decision === 'increase') && dryWeightAdjustmentKg === '') {
+        const step = suggestedDryWeightStepKg(toNum(targetWeightKg))
+        if (step != null) setDryWeightAdjustmentKg(String(step))
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestion?.decision])
+
+  function toggleCointervention(item: string) {
+    setCointerventions((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))
+  }
 
   function toggleReason(reason: string) {
     setAdjustmentReason((prev) => (prev.includes(reason) ? prev.filter((r) => r !== reason) : [...prev, reason]))
@@ -503,6 +553,10 @@ export function LusStudySessionForm({
         return o as Partial<LusStudySessionDraft>
       })(),
       intradialyticSymptoms,
+      cointerventions,
+      longInterdialyticInterval: derivedExtra.longInterval,
+      exclusionReasons: derivedExtra.exclusions,
+      excludedFromPrimary: derivedExtra.exclusions.length > 0,
       preWeightDeviationPct: derivedExtra.preWeightDeviationPct,
       postWeightDeviationPct: derivedExtra.postWeightDeviationPct,
       interdialyticWeightGainPct: derivedExtra.interdialyticWeightGainPct,
@@ -558,6 +612,43 @@ export function LusStudySessionForm({
         <div className="field-grid">
           {boolField('midWeekSession', 'Mid-week session')}
           {boolField('operatorBlinded', 'Operator blinded to group allocation')}
+        </div>
+      </div>
+
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <h3 className="dash-card-title">Confounders on the day of measurement</h3>
+        </div>
+        <div className="field-grid">
+          {numField('interdialyticIntervalHours', 'Hours since end of previous HD')}
+          <label>
+            Dialysis machine no.
+            <input value={extra.dialysisMachine} onChange={(e) => setX('dialysisMachine', e.target.value)} placeholder="e.g. 3" />
+          </label>
+        </div>
+        <p className="patient-meta">
+          Interval:{' '}
+          {derivedExtra.longInterval == null ? '—' : derivedExtra.longInterval ? 'LONG gap (≥ 60 h) — B-lines expected higher' : 'short gap'}
+          {' · '}Measure each patient at the same position in the week at every time point.
+        </p>
+        <div className="field-grid">
+          {boolField('currentRespInfection', 'Respiratory infection now (cough, URTI, pneumonia)')}
+          {boolField('fever', 'Fever (≥ 38 °C) today')}
+        </div>
+        {derivedExtra.exclusions.length > 0 && (
+          <div className="aki-banner aki-banner--warning">
+            <strong>Kept in the dataset (ITT) but excluded from the per-protocol LUS analysis</strong>
+            <span className="patient-meta">{derivedExtra.exclusions.map((r) => PRIMARY_EXCLUSION_LABELS[r]).join(' · ')}</span>
+          </div>
+        )}
+        <label>Co-interventions since the last time point</label>
+        <div className="field-grid">
+          {LUS_COINTERVENTIONS.map((c) => (
+            <label key={c} className="checkbox-label">
+              <input type="checkbox" checked={cointerventions.includes(c)} onChange={() => toggleCointervention(c)} />
+              {c}
+            </label>
+          ))}
         </div>
       </div>
 
@@ -966,6 +1057,8 @@ export function LusStudySessionForm({
                 </select>
               </label>
               <p className="patient-meta">
+                Suggested step for this child (2% of target, max 0.5 kg):{' '}
+                {derivedExtra.stepKg != null ? `${derivedExtra.stepKg.toFixed(2)} kg` : '—'} ·{' '}
                 Protocol BP gate (end-session BP &gt; 110/60 and no IDH):{' '}
                 {derivedExtra.bpGate == null ? '—' : derivedExtra.bpGate ? 'passed' : 'NOT passed — no reduction per protocol'} · New
                 target weight: {derivedExtra.newTarget != null ? `${derivedExtra.newTarget.toFixed(2)} kg` : '—'}
@@ -1013,6 +1106,31 @@ export function LusStudySessionForm({
           )}
         </>
       )}
+
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <h3 className="dash-card-title">Blinding &amp; contamination control</h3>
+        </div>
+        <div className="field-grid">
+          <label>
+            Dry weight decided by
+            <input value={extra.dwDecidedBy} onChange={(e) => setX('dwDecidedBy', e.target.value)} placeholder="Attending / fellow name" />
+          </label>
+          {boolField('decisionMakerSawLus', 'Decision-maker saw the LUS/IVC result')}
+        </div>
+        {studyGroup === 'group1_standard' && flags.decisionMakerSawLus && (
+          <p className="form-error">Control arm: the LUS result reached the decision-maker — record this as a protocol deviation.</p>
+        )}
+        <div className="field-grid">
+          {boolField('clipsSaved', 'All 12-zone clips saved for blinded re-reading')}
+          <label>
+            Blinded second reader
+            <input value={extra.blindedReader} onChange={(e) => setX('blindedReader', e.target.value)} />
+          </label>
+          {numField('blindedPreLusTotal', 'Blinded reader: pre-HD LUS total')}
+          {numField('blindedPostLusTotal', 'Blinded reader: post-HD LUS total')}
+        </div>
+      </div>
 
       <label>
         Notes

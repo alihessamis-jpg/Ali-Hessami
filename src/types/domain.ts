@@ -814,6 +814,16 @@ export interface LusStudyEnrollment {
   studyStatus?: LusStudyStatus
   withdrawalDate?: string | null
   withdrawalReason?: LusWithdrawalReason | null
+  // Allocation & baseline confounders
+  stratum?: string | null
+  matchedPair?: string | null
+  allocatedBy?: string | null
+  usualHdSchedule?: string | null
+  baselineResidualUrineMl?: number | null
+  baselineEchoDate?: string | null
+  baselineLvefPct?: number | null
+  baselineLvh?: boolean | null
+  baselinePulmonaryHtn?: boolean | null
 }
 export type LusStudyEnrollmentDraft = Omit<LusStudyEnrollment, 'id'>
 
@@ -998,6 +1008,22 @@ export interface LusStudySession {
   adjustmentStep?: number | null
   bpGatePassed?: boolean | null
   adjustmentImplemented?: boolean | null
+
+  // Confounders, contamination & blinded re-reading
+  interdialyticIntervalHours?: number | null
+  longInterdialyticInterval?: boolean | null
+  currentRespInfection?: boolean | null
+  fever?: boolean | null
+  dialysisMachine?: string | null
+  cointerventions: string[]
+  dwDecidedBy?: string | null
+  decisionMakerSawLus?: boolean | null
+  clipsSaved?: boolean | null
+  blindedReader?: string | null
+  blindedPreLusTotal?: number | null
+  blindedPostLusTotal?: number | null
+  excludedFromPrimary?: boolean | null
+  exclusionReasons: string[]
 
   notes?: string | null
   createdAt: string

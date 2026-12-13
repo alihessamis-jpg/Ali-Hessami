@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import {
+  EMPTY_LUS_ZONES,
+  intervalHoursBetween,
+  isLongInterdialyticInterval,
+  primaryAnalysisExclusions,
+  suggestLusGuidedDecision,
+  suggestedDryWeightStepKg,
+  sumLusZones,
+} from './lusStudy'
+
+const base = {
+  postLusTotal: 8,
+  postIvcMaxBsa: 9,
+  intradialyticHypotension: false,
+  intradialyticMuscleCramp: false,
+  investigatorVolumeAssessment: null,
+}
+
+describe('suggestLusGuidedDecision', () => {
+  it('suggests a decrease for residual congestion with a non-small IVC', () => {
+    expect(suggestLusGuidedDecision(base).decision).toBe('decrease')
+  })
+  it('routes to review when there is a respiratory infection or fever', () => {
+    expect(suggestLusGuidedDecision({ ...base, respiratoryInfectionOrFever: true }).decision).toBe('review')
+  })
+  it('holds the dry weight when the BP gate is not passed', () => {
+    expect(suggestLusGuidedDecision({ ...base, bpGatePassed: false }).decision).toBe('no_change')
+  })
+  it('still decreases when the BP gate is unknown', () => {
+    expect(suggestLusGuidedDecision({ ...base, bpGatePassed: null }).decision).toBe('decrease')
+  })
+  it('safety brake wins over congestion', () => {
+    expect(suggestLusGuidedDecision({ ...base, intradialyticHypotension: true }).decision).toBe('review')
+  })
+})
+
+describe('suggestedDryWeightStepKg', () => {
+  it('is 2% of target, rounded down to 50 g', () => {
+    expect(suggestedDryWeightStepKg(15)).toBeCloseTo(0.3)
+    expect(suggestedDryWeightStepKg(18)).toBeCloseTo(0.35)
+  })
+  it('is capped at the adult 500 g', () => {
+    expect(suggestedDryWeightStepKg(50)).toBeCloseTo(0.5)
+  })
+  it('never returns less than 50 g for a valid weight', () => {
+    expect(suggestedDryWeightStepKg(2)).toBeCloseTo(0.05)
+  })
+  it('returns null without a target', () => {
+    expect(suggestedDryWeightStepKg(null)).toBeNull()
+  })
+})
+
+describe('interdialytic interval', () => {
+  it('flags the weekend-type long gap', () => {
+    expect(isLongInterdialyticInterval(68)).toBe(true)
+    expect(isLongInterdialyticInterval(44)).toBe(false)
+    expect(isLongInterdialyticInterval(null)).toBeNull()
+  })
+  it('computes hours between two timestamps', () => {
+    expect(intervalHoursBetween('2026-12-01T12:00', '2026-12-03T08:00')).toBe(44)
+    expect(intervalHoursBetween('2026-12-03T08:00', '2026-12-01T12:00')).toBeNull()
+  })
+})
+
+describe('primaryAnalysisExclusions', () => {
+  it('lists every reason that applies', () => {
+    expect(
+      primaryAnalysisExclusions({ currentRespInfection: true, fever: true, lusImageQuality: 'inadequate', studyDay: 0 })
+    ).toEqual(['resp_infection', 'fever', 'inadequate_image', 'unscheduled_time_point'])
+  })
+  it('is empty for a clean protocol session', () => {
+    expect(primaryAnalysisExclusions({ lusImageQuality: 'adequate', studyDay: 15 })).toEqual([])
+  })
+})
+
+describe('sumLusZones', () => {
+  it('needs all 12 zones', () => {
+    expect(sumLusZones(EMPTY_LUS_ZONES)).toBeNull()
+    const all1 = Object.fromEntries(Object.keys(EMPTY_LUS_ZONES).map((k) => [k, 1])) as unknown as typeof EMPTY_LUS_ZONES
+    expect(sumLusZones(all1)).toBe(12)
+  })
+})

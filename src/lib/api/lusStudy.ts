@@ -15,6 +15,15 @@ const ENROLLMENT_EXTRA_FIELDS = [
   ['baselineAntihypertensiveCount', 'baseline_antihypertensive_count'],
   ['withdrawalDate', 'withdrawal_date'],
   ['withdrawalReason', 'withdrawal_reason'],
+  ['stratum', 'stratum'],
+  ['matchedPair', 'matched_pair'],
+  ['allocatedBy', 'allocated_by'],
+  ['usualHdSchedule', 'usual_hd_schedule'],
+  ['baselineResidualUrineMl', 'baseline_residual_urine_ml'],
+  ['baselineEchoDate', 'baseline_echo_date'],
+  ['baselineLvefPct', 'baseline_lvef_pct'],
+  ['baselineLvh', 'baseline_lvh'],
+  ['baselinePulmonaryHtn', 'baseline_pulmonary_htn'],
 ] as const
 
 const ENROLLMENT_ARRAY_FIELDS = [
@@ -147,11 +156,25 @@ const SESSION_EXTRA_FIELDS = [
   ['adjustmentStep', 'adjustment_step'],
   ['bpGatePassed', 'bp_gate_passed'],
   ['adjustmentImplemented', 'adjustment_implemented'],
+  ['interdialyticIntervalHours', 'interdialytic_interval_hours'],
+  ['longInterdialyticInterval', 'long_interdialytic_interval'],
+  ['currentRespInfection', 'current_resp_infection'],
+  ['fever', 'fever'],
+  ['dialysisMachine', 'dialysis_machine'],
+  ['dwDecidedBy', 'dw_decided_by'],
+  ['decisionMakerSawLus', 'decision_maker_saw_lus'],
+  ['clipsSaved', 'clips_saved'],
+  ['blindedReader', 'blinded_reader'],
+  ['blindedPreLusTotal', 'blinded_pre_lus_total'],
+  ['blindedPostLusTotal', 'blinded_post_lus_total'],
+  ['excludedFromPrimary', 'excluded_from_primary'],
 ] as const
 
 interface SessionRow {
   [key: string]: unknown
   intradialytic_symptoms?: string[] | null
+  cointerventions?: string[] | null
+  exclusion_reasons?: string[] | null
   id: string
   patient_id: string
   session_date: string
@@ -264,6 +287,8 @@ function sessionToDomain(row: SessionRow): LusStudySessionWithPatient {
   return {
     ...(extra as Partial<LusStudySession>),
     intradialyticSymptoms: row.intradialytic_symptoms ?? [],
+    cointerventions: row.cointerventions ?? [],
+    exclusionReasons: row.exclusion_reasons ?? [],
     id: row.id,
     patientId: row.patient_id,
     sessionDate: row.session_date,
@@ -352,6 +377,8 @@ function draftToColumns(draft: LusStudySessionDraft) {
   return {
     ...extra,
     intradialytic_symptoms: draft.intradialyticSymptoms ?? [],
+    cointerventions: draft.cointerventions ?? [],
+    exclusion_reasons: draft.exclusionReasons ?? [],
     patient_id: draft.patientId,
     session_date: draft.sessionDate,
     height_cm: draft.heightCm ?? null,

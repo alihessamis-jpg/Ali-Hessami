@@ -151,6 +151,11 @@ export interface LusDecisionInput {
   intradialyticHypotension: boolean
   intradialyticMuscleCramp: boolean
   investigatorVolumeAssessment: InvestigatorVolumeAssessment | null
+  // B-lines are not specific to fluid: an active respiratory infection or
+  // fever makes the LUS score uninterpretable for dry-weight decisions.
+  respiratoryInfectionOrFever?: boolean
+  // Kaysi protocol gate (end-session BP > 110/60, no IDH); null = unknown.
+  bpGatePassed?: boolean | null
 }
 
 export interface LusDecisionSuggestion {
@@ -173,6 +178,15 @@ export function suggestLusGuidedDecision(input: LusDecisionInput): LusDecisionSu
     input.intradialyticMuscleCramp ||
     input.investigatorVolumeAssessment === 'possible_hypovolemia'
 
+  if (input.respiratoryInfectionOrFever) {
+    return {
+      decision: 'review',
+      reasons: [
+        'Respiratory infection / fever today — B-lines may be infectious, not volume; do not change dry weight on this LUS',
+      ],
+    }
+  }
+
   if (unstable) {
     return {
       decision: 'review',
@@ -185,6 +199,12 @@ export function suggestLusGuidedDecision(input: LusDecisionInput): LusDecisionSu
   const congested = input.postLusTotal != null && input.postLusTotal >= LUS_CONGESTION_THRESHOLD
   const ivcSmall = input.postIvcMaxBsa != null && input.postIvcMaxBsa < IVC_LOW_BSA_MM_M2
 
+  if (congested && !ivcSmall && input.bpGatePassed === false) {
+    return {
+      decision: 'no_change',
+      reasons: ['LUS congested but protocol BP gate not passed (end-session BP ≤ 110/60 or IDH) — no reduction this cycle'],
+    }
+  }
   if (congested && !ivcSmall) {
     return {
       decision: 'decrease',
@@ -377,3 +397,66 @@ export function bpGatePassed(postSbp: number | null, postDbp: number | null, idh
 }
 
 export const STUDY_DAYS = [1, 15, 30, 45, 60] as const
+
+// ---------------------------------------------------------------------------
+// Confounder handling (interdialytic interval, infection, image quality)
+// ---------------------------------------------------------------------------
+
+// In a thrice-weekly schedule the short gaps are ~44 h and the long
+// (weekend) gap ~68 h; B-lines are higher after the long gap. Anything at or
+// above 60 h is analysed as a "long interval" session.
+export const LONG_INTERVAL_HOURS = 60
+
+export function isLongInterdialyticInterval(hours: number | null): boolean | null {
+  if (hours == null || !Number.isFinite(hours)) return null
+  return hours >= LONG_INTERVAL_HOURS
+}
+
+// Hours from the end of the previous session to the start of this one.
+export function intervalHoursBetween(previousEndIso: string | null, thisStartIso: string | null): number | null {
+  if (!previousEndIso || !thisStartIso) return null
+  const a = Date.parse(previousEndIso)
+  const b = Date.parse(thisStartIso)
+  if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return null
+  return (b - a) / 3_600_000
+}
+
+// Dry-weight step for the LUS-guided arm. The adult protocol (Kaysi et al.,
+// Kidney360 2026) uses a flat 500 g, which is ~3% of a 15 kg child. This
+// scales the step to body size: 2% of target weight, never more than the
+// adult 500 g, rounded down to 50 g. PROTOCOL PARAMETER -- confirm the
+// percentage with the thesis supervisor before use.
+export const DW_STEP_PCT = 2
+export const DW_STEP_CAP_KG = 0.5
+
+export function suggestedDryWeightStepKg(targetKg: number | null): number | null {
+  if (targetKg == null || !(targetKg > 0)) return null
+  const raw = Math.min((targetKg * DW_STEP_PCT) / 100, DW_STEP_CAP_KG)
+  const stepped = Math.floor(raw * 20 + 1e-9) / 20
+  return stepped > 0 ? stepped : 0.05
+}
+
+export type PrimaryExclusionReason = 'resp_infection' | 'fever' | 'inadequate_image' | 'unscheduled_time_point'
+
+export const PRIMARY_EXCLUSION_LABELS: Record<PrimaryExclusionReason, string> = {
+  resp_infection: 'Active respiratory infection',
+  fever: 'Fever',
+  inadequate_image: 'Inadequate LUS image quality',
+  unscheduled_time_point: 'Not a protocol time point (day 1/15/30/45/60)',
+}
+
+// Sessions that stay in the dataset (intention-to-treat) but are left out of
+// the per-protocol / sensitivity analysis of the LUS outcome.
+export function primaryAnalysisExclusions(s: {
+  currentRespInfection?: boolean | null
+  fever?: boolean | null
+  lusImageQuality?: string | null
+  studyDay?: number | null
+}): PrimaryExclusionReason[] {
+  const out: PrimaryExclusionReason[] = []
+  if (s.currentRespInfection) out.push('resp_infection')
+  if (s.fever) out.push('fever')
+  if (s.lusImageQuality === 'inadequate') out.push('inadequate_image')
+  if (s.studyDay != null && !(STUDY_DAYS as readonly number[]).includes(s.studyDay)) out.push('unscheduled_time_point')
+  return out
+}

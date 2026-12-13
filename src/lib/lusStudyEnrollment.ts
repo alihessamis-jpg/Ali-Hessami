@@ -31,6 +31,24 @@ export const LUS_COMORBIDITIES = [
   'Chronic lung disease',
   'Neurological impairment',
   'Previous kidney transplant',
+  'Bilateral nephrectomy',
+  'Pleural effusion / ascites at baseline',
+]
+
+// Things that change volume status or BP independently of the dry-weight
+// intervention. Recorded at every time point so they can be balanced
+// between arms or adjusted for in the analysis.
+export const LUS_COINTERVENTIONS = [
+  'Antihypertensive started / stopped / dose changed',
+  'Diuretic (furosemide) started / changed',
+  'ESA (erythropoietin) dose changed',
+  'Dialysate Na or temperature changed',
+  'Session duration changed',
+  'Sessions per week changed',
+  'Dialyzer / modality changed (HD ↔ HDF)',
+  'Diet / fluid-restriction counselling given',
+  'Albumin or blood transfusion',
+  'IV fluids or blood product outside dialysis',
 ]
 
 export const WITHDRAWAL_LABELS: Record<LusWithdrawalReason, string> = {
