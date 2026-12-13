@@ -18,6 +18,7 @@ import { toShamsi } from '../../lib/shamsi'
 import { GrowthChart } from './GrowthChart'
 import { BpChart } from './BpChart'
 import type { GrowthEntry, Patient } from '../../types/domain'
+import { WhoZScoreCard } from '../pedsKb/PatientKb'
 import { NephronLoader } from '../NephronLoader'
 
 interface Props {
@@ -194,6 +195,8 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
           Add the patient's date of birth and sex in Assessment to calculate growth and blood pressure percentiles.
         </p>
       )}
+
+      <WhoZScoreCard patient={patient} entries={entries} />
 
       {latestComputed && (latestComputed.heightPct != null || latestComputed.weightPct != null || latestComputed.hcPct != null) && (
         <div className="dash-card">

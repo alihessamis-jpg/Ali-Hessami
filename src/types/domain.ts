@@ -373,7 +373,7 @@ export type AcademyCardDraft = Pick<AcademyCard, 'topicId' | 'kind' | 'sectionKe
 
 // --- Academy v2: Library (book) / Reader / Review -------------------------
 
-export type LibraryBookKind = 'book' | 'guideline'
+export type LibraryBookKind = 'book' | 'guideline' | 'center_protocol' | 'domestic_protocol' | 'pharmacopoeia'
 
 export interface GuidelineHighlight {
   label: string

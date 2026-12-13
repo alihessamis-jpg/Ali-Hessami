@@ -30,6 +30,10 @@ import { listMedications } from '../../lib/api/medications'
 import { DEFAULT_USER_SETTINGS, getUserSettings } from '../../lib/api/settings'
 import type { LabEntry, MicroSusceptibility, Patient } from '../../types/domain'
 import { NephronLoader } from '../NephronLoader'
+import { EgfrUnderCr, LabInterpretCard } from '../pedsKb/PatientKb'
+import { latestHeight, latestWeight } from '../../lib/pedsKbForm'
+import { listGrowthEntries } from '../../lib/api/growth'
+import type { GrowthEntry } from '../../types/domain'
 
 interface Props {
   patientId: string
@@ -77,6 +81,13 @@ export function LabsTab({ patientId, patient }: Props) {
   const [activeCategory, setActiveCategory] = useState<string>('All')
   const [activeMedNames, setActiveMedNames] = useState<string[]>([])
   const [settings, setSettings] = useState(DEFAULT_USER_SETTINGS)
+  // latest height/weight for eGFR under each creatinine and for «تفسیر»
+  const [growth, setGrowth] = useState<GrowthEntry[]>([])
+  useEffect(() => {
+    listGrowthEntries(patientId).then(setGrowth).catch(() => undefined)
+  }, [patientId])
+  const kbHeight = latestHeight(growth, patient)
+  const kbWeight = latestWeight(growth, patient)
 
   useEffect(() => {
     refresh()
@@ -798,6 +809,8 @@ export function LabsTab({ patientId, patient }: Props) {
             )}
           </div>
 
+          <LabInterpretCard patient={patient} entries={entries} heightCm={kbHeight} weightKg={kbWeight} />
+
           <table className="data-table">
             <thead>
               <tr>
@@ -884,6 +897,7 @@ export function LabsTab({ patientId, patient }: Props) {
                       ) : (
                         <>
                           {e.valueText ?? e.value ?? ''}
+                          <EgfrUnderCr entry={e} patient={patient} heightCm={kbHeight} />
                           {e.test === 'Calcium' &&
                             e.value != null &&
                             albuminByDate.has(e.date) && (

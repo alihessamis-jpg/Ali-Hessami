@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PendingSyncChip, usePendingIds } from '../PendingSync'
 import { addMedication, deleteMedication, listMedications, updateMedication } from '../../lib/api/medications'
-import type { Medication } from '../../types/domain'
+import type { Medication, Patient } from '../../types/domain'
+import { DoseButton } from '../pedsKb/PatientKb'
+import { usePatientKbInputs } from '../pedsKb/usePatientKbInputs'
 import { QuickMedEntry } from './QuickMedEntry'
 import { NephronLoader } from '../NephronLoader'
 
 interface Props {
   patientId: string
+  patient: Patient
 }
 
 const emptyDraft = { name: '', dose: '', doseKg: '', route: '', freq: '', indication: '', renalAdj: '', notes: '' }
@@ -20,7 +23,9 @@ function renalAdjTone(value: string | null | undefined): 'yes' | 'review' | 'no'
   return null
 }
 
-export function MedicationsTab({ patientId }: Props) {
+export function MedicationsTab({ patientId, patient }: Props) {
+  // weight + eGFR for «محاسبه دوز» (pre-fills the peds-KB dose tool)
+  const kb = usePatientKbInputs(patient)
   const [meds, setMeds] = useState<Medication[]>([])
   const pending = usePendingIds()
   const [loading, setLoading] = useState(true)
@@ -134,6 +139,7 @@ export function MedicationsTab({ patientId }: Props) {
               <th>Renal adj.</th>
               <th>Status</th>
               <th></th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -162,6 +168,9 @@ export function MedicationsTab({ patientId }: Props) {
                   <button className="link-button" onClick={() => void toggleActive(m)}>
                     {m.active ? 'Active' : 'Stopped'}
                   </button>
+                </td>
+                <td>
+                  <DoseButton drug={m.name} weight={kb.weight} egfr={kb.egfr} />
                 </td>
                 <td>
                   <button className="link-button" onClick={() => void handleDelete(m.id)}>

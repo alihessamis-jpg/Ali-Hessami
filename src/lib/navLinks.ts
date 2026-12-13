@@ -46,6 +46,7 @@ export const NAV_LINKS: NavLink[] = [
   { to: '/academic-activity', label: 'Academic Activity', icon: MilestoneIcon },
   { to: '/reference', label: 'Reference', icon: ReferenceIcon },
   { to: '/calculators', label: 'Calculators', icon: CalculatorIcon },
+  { to: '/peds-kb', label: 'پایگاه دانش اطفال', icon: BookIcon },
   { to: '/checklists', label: 'Checklists', icon: ChecklistIcon },
   { to: '/academy', label: 'Academy', icon: AcademyIcon },
   { to: '/high-yield', label: 'High-Yield', icon: NotesIcon },
