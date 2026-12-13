@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoDone, dayStatus, isFriday, lastSevenDays, minimumStreak, pickFocusChapter, FOCUS_CHAPTERS, stepsFor, targetsForWeek, weekIndexFor } from './studyPlan'
+import { weeklyRedoCounts, weeklyReviewDone, autoDone, dayStatus, isFriday, lastSevenDays, minimumStreak, pickFocusChapter, FOCUS_CHAPTERS, stepsFor, targetsForWeek, weekIndexFor } from './studyPlan'
 
 describe('studyPlan', () => {
   it('weeks and targets', () => {
@@ -57,5 +57,31 @@ describe('studyPlan', () => {
     expect(minimumStreak(days, '2026-12-06')).toBe(3)
     expect(minimumStreak(days, '2026-12-07')).toBe(3)
     expect(minimumStreak(days, '2026-12-08')).toBe(0)
+  })
+})
+
+describe('Friday weekly review (auto)', () => {
+  // 2026-12-11 is a Friday
+  const A = (questionId: string, day: string, isCorrect: boolean) => ({ questionId, day, isCorrect })
+  it('counts open wrong questions of the week and Friday re-practice', () => {
+    const attempts = [
+      A('q1', '2026-12-06', false),
+      A('q2', '2026-12-08', false),
+      A('q3', '2026-12-09', false),
+      A('q3', '2026-12-10', true), // already fixed before Friday
+      A('q4', '2026-12-01', false), // older than the week
+      A('q1', '2026-12-11', true),
+      A('q2', '2026-12-11', false),
+    ]
+    const c = weeklyRedoCounts(attempts, ['2026-12-11', '2026-12-10'])
+    expect(c.get('2026-12-11')).toEqual({ weekWrong: 2, weeklyRedo: 2 })
+    expect(c.has('2026-12-10')).toBe(false)
+  })
+  it('needs 5 redone, or all when fewer than 5', () => {
+    const base = { caseDone: false, pages: 0, questions: 0, cardsReviewed: 0 }
+    expect(weeklyReviewDone({ ...base, weekWrong: 2, weeklyRedo: 2 })).toBe(true)
+    expect(weeklyReviewDone({ ...base, weekWrong: 12, weeklyRedo: 4 })).toBe(false)
+    expect(weeklyReviewDone({ ...base, weekWrong: 12, weeklyRedo: 5 })).toBe(true)
+    expect(weeklyReviewDone({ ...base, weekWrong: 0, weeklyRedo: 0 })).toBe(false)
   })
 })

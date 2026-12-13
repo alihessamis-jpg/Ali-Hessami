@@ -6,7 +6,7 @@ import { supabase } from '../supabaseClient'
 import { getAuthUser } from './authUser'
 import { fetchAll } from './fetchAll'
 import { localIsoDate } from '../dailyVerse'
-import { FOCUS_CHAPTERS, type DayActivity, type StepKey } from '../studyPlan'
+import { FOCUS_CHAPTERS, weeklyRedoCounts, type DayActivity, type StepKey } from '../studyPlan'
 import type { LibraryCard } from '../../types/domain'
 
 export interface StoredCheck {
@@ -41,8 +41,8 @@ export async function loadPlanData(fromDay: string, libraryCards: LibraryCard[])
   const since = sinceTs.toISOString()
 
   const [attemptRows, casesRes, logRes, checksRes, questionsRes] = await Promise.all([
-    fetchAll<{ question_id: string; attempted_at: string }>(() =>
-      supabase.from('board_question_attempts').select('question_id, attempted_at').order('attempted_at', { ascending: true }).order('id')
+    fetchAll<{ question_id: string; attempted_at: string; is_correct: boolean }>(() =>
+      supabase.from('board_question_attempts').select('question_id, attempted_at, is_correct').order('attempted_at', { ascending: true }).order('id')
     ),
     supabase.from('case_attempts').select('completed_at').not('completed_at', 'is', null).gte('completed_at', since),
     supabase.from('library_reading_log').select('log_date, pages_read').gte('log_date', fromDay),
@@ -61,8 +61,13 @@ export async function loadPlanData(fromDay: string, libraryCards: LibraryCard[])
   const attempts = attemptRows.map((r) => ({
     questionId: r.question_id,
     day: localIsoDate(new Date(r.attempted_at)),
+    isCorrect: r.is_correct,
   }))
   for (const a of attempts) if (a.day >= fromDay) at(a.day).questions++
+
+  // Friday weekly review: re-practising the week's wrong questions
+  const recentDays = [...new Set(attempts.filter((a) => a.day >= fromDay).map((a) => a.day))]
+  for (const [day, c] of weeklyRedoCounts(attempts, recentDays)) Object.assign(at(day), c)
 
   for (const r of (casesRes.data ?? []) as { completed_at: string }[]) {
     const day = localIsoDate(new Date(r.completed_at))
