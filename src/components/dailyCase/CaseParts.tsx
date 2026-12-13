@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { animate, motion } from 'framer-motion'
 import { cleanPassage, renderAnswer } from '../../lib/assistantMarkdown'
 import { getChapterFigureSignedUrl } from '../../lib/storage'
 import { sourceHref } from '../../lib/dailyCase'
@@ -137,6 +138,15 @@ export function CaseFigure({ s }: { s: CaseSource }) {
   )
 }
 
+function ScoreCount({ value }: { value: number }) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    const ctl = animate(0, value, { duration: 1.1, ease: [0.22, 1, 0.36, 1], delay: 0.15, onUpdate: (x) => setV(Math.round(x)) })
+    return () => ctl.stop()
+  }, [value])
+  return <>{v}</>
+}
+
 export function ScoreRing({ score, size = 96 }: { score: number; size?: number }) {
   const r = size / 2 - 8
   const c = 2 * Math.PI * r
@@ -144,7 +154,7 @@ export function ScoreRing({ score, size = 96 }: { score: number; size?: number }
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`score ${score}`}>
       <circle cx={size / 2} cy={size / 2} r={r} stroke="#e3edfd" strokeWidth="8" fill="none" />
-      <circle
+      <motion.circle
         cx={size / 2}
         cy={size / 2}
         r={r}
@@ -153,11 +163,13 @@ export function ScoreRing({ score, size = 96 }: { score: number; size?: number }
         fill="none"
         strokeLinecap="round"
         strokeDasharray={c}
-        strokeDashoffset={c * (1 - score / 100)}
+        initial={{ strokeDashoffset: c }}
+        animate={{ strokeDashoffset: c * (1 - score / 100) }}
+        transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
       <text x="50%" y="54%" textAnchor="middle" fontSize={size / 4} fontWeight="800" fill={color} dominantBaseline="middle">
-        {score}
+        <ScoreCount value={score} />
       </text>
     </svg>
   )

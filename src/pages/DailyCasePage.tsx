@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -269,20 +270,27 @@ export function DailyCasePage() {
           {stages.map((s, i) => {
             if (i >= revealed) {
               return (
-                <div key={s.key} className="dc-stage locked np-fa">
+                <motion.div key={`${s.key}-locked`} className="dc-stage locked np-fa" layout transition={{ duration: 0.3 }}>
                   <span className="dc-dot" aria-hidden="true">
                     🔒
                   </span>
                   <span>
                     مرحلهٔ {toPersianDigits(i + 1)} — {STAGE_FA[s.key]}
                   </span>
-                </div>
+                </motion.div>
               )
             }
             const resp = attempt.stageResponses[i] ?? null
             return (
-              <StageCard
+              <motion.div
                 key={`${attempt.id}-${s.key}`}
+                className="dc-stage-flip"
+                initial={{ opacity: 0, rotateX: -65, y: -6 }}
+                animate={{ opacity: 1, rotateX: 0, y: 0 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 4) * 0.06 }}
+                style={{ transformOrigin: '50% 0%', transformPerspective: 1000 }}
+              >
+              <StageCard
                 index={i}
                 stage={s}
                 c={c}
@@ -293,6 +301,7 @@ export function DailyCasePage() {
                 onOpenNext={() => setOpened(i + 1)}
                 onSubmit={record}
               />
+              </motion.div>
             )
           })}
         </div>

@@ -66,7 +66,8 @@ export interface BidiToken {
 const NON_PERSIAN_SPAN_RE = /[^\u0600-\u065F\u066D-\u06EF\u06FA-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF\n·•←⟵⇐«»]+/g
 const CONTENT_RE = /[A-Za-z0-9۰-۹٠-٩α-ωΑ-Ωµ]/
 const GLUED_PREFIX_RE = /[<>≤≥±~≈−-]/
-const GLUED_SUFFIX_RE = /[+%٪°′″*]/
+// superscript/subscript charges and indices (K⁺, Cl⁻, HCO₃⁻, Ca²⁺) belong to their term
+const GLUED_SUFFIX_RE = /[+%٪°′″*⁺⁻¹²³⁰-⁹₀-₉]/
 
 export function tokenizeBidi(text: string): BidiToken[] {
   const tokens: BidiToken[] = []

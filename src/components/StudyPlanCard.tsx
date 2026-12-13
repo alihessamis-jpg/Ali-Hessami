@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { CountUp, DrawCheck, EASE_OUT, ProgressRing, SPRING_SNAPPY } from './motion/primitives'
+import { useSeenOnce } from '../hooks/useSeenOnce'
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getCaseForDate } from '../lib/api/dailyCases'
 import { loadPlanData, setPlanCheck, snapshotAutoDone, type PlanData } from '../lib/api/studyPlan'
@@ -158,6 +161,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
     },
   }
 
+  const [chartRef, chartSeen] = useSeenOnce<HTMLDivElement>()
   const nextStep = todayStatus.steps.find((s) => !todayStatus.done[s])
   const chartData = week.map((s) => ({
     day: s.day,
@@ -178,12 +182,23 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
       </div>
 
       <div className="sp-progress" aria-label={`${todayStatus.doneCount} از ${todayStatus.total} انجام شد`}>
-        <div className="sp-bar">
-          <div className="sp-fill" style={{ width: `${todayStatus.percent}%` }} />
+        <ProgressRing percent={todayStatus.percent} size={64} stroke={7}>
+          <span className="sp-ring-num np-fa">
+            <CountUp value={todayStatus.percent} />٪
+          </span>
+        </ProgressRing>
+        <div className="sp-progress-text">
+          <b className="np-fa">
+            <CountUp value={todayStatus.doneCount} /> از {fa(todayStatus.total)} مرحله
+          </b>
+          <span className="np-small np-fa">
+            {todayStatus.percent === 100
+              ? 'همه انجام شد'
+              : nextStep
+                ? `قدم بعدی: ${stepInfo[nextStep].title}`
+                : ''}
+          </span>
         </div>
-        <span className="np-small np-fa">
-          {fa(todayStatus.doneCount)} از {fa(todayStatus.total)} | {fa(todayStatus.percent)}٪
-        </span>
       </div>
 
       {error && <p className="form-error">{error}</p>}
@@ -194,17 +209,37 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
           const done = todayStatus.done[step]
           const isNext = step === nextStep
           return (
-            <li key={step} className={`sp-step${done ? ' done' : ''}${isNext ? ' next' : ''}`}>
-              <button
+            <motion.li
+              key={step}
+              className={`sp-step${done ? ' done' : ''}${isNext ? ' next' : ''}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: EASE_OUT, delay: i * 0.05 }}
+            >
+              {isNext && <motion.span layoutId="sp-next-ring" className="sp-next-ring" transition={SPRING_SNAPPY} aria-hidden="true" />}
+              <motion.button
                 type="button"
                 className="sp-check"
                 aria-pressed={done}
                 aria-label={done ? 'برداشتن تیک' : 'تیک زدن'}
                 disabled={saving === step}
                 onClick={() => void toggle(step)}
+                whileTap={{ scale: 0.86 }}
+                animate={done ? { scale: [1, 1.18, 1] } : { scale: 1 }}
+                transition={{ duration: 0.35, ease: EASE_OUT }}
               >
-                {done ? '✓' : fa(i + 1)}
-              </button>
+                <AnimatePresence mode="wait" initial={false}>
+                  {done ? (
+                    <motion.span key="ok" className="sp-check-ic" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                      <DrawCheck size={18} color="#fff" />
+                    </motion.span>
+                  ) : (
+                    <motion.span key="n" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+                      {fa(i + 1)}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </motion.button>
               <Link to={info.to} className="sp-body">
                 <b className="np-fa">{info.title}</b>
                 <span className="np-small np-fa" dir="auto">
@@ -217,12 +252,24 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
                   برو ←
                 </Link>
               )}
-            </li>
+            </motion.li>
           )
         })}
       </ol>
 
-      {todayStatus.percent === 100 && <p className="sp-done np-fa">برنامه امروز کامل شد 🌿 فردا همین مسیر.</p>}
+      <AnimatePresence>
+        {todayStatus.percent === 100 && (
+          <motion.p
+            className="sp-done np-fa"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease: EASE_OUT }}
+          >
+            برنامه امروز کامل شد 🌿 فردا همین مسیر.
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       <div className="sp-week">
         <div className="sp-week-head">
@@ -231,7 +278,8 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
             روز کامل: {fa(fullDays)}/{fa(week.length)} | میانگین {fa(avg)}٪ | زنجیره کیس: {fa(streak)} روز
           </span>
         </div>
-        <div style={{ width: '100%', height: 140 }} dir="ltr">
+        <div ref={chartRef} style={{ width: '100%', height: 140 }} dir="ltr">
+          {chartSeen && (
           <ResponsiveContainer>
             <BarChart data={chartData} margin={{ top: 8, right: 4, left: -28, bottom: 0 }}>
               <XAxis dataKey="label" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} reversed />
@@ -241,13 +289,14 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
                 labelFormatter={(_: string, p) => (p?.[0] ? toShamsi((p[0].payload as { day: string }).day) : '')}
                 formatter={(v: number) => [`${fa(v)}٪`, 'انجام برنامه']}
               />
-              <Bar dataKey="percent" radius={[6, 6, 0, 0]} minPointSize={3}>
+              <Bar dataKey="percent" radius={[6, 6, 0, 0]} minPointSize={3} animationBegin={120} animationDuration={800} animationEasing="ease-out">
                 {chartData.map((d) => (
                   <Cell key={d.day} fill={d.percent === 100 ? '#0B8A5F' : d.percent > 0 ? '#E0A030' : '#D5D9E0'} />
                 ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          )}
         </div>
       </div>
     </div>

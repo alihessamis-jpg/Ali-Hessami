@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { shamsiWeekdayLabel } from '../lib/dailyVerse'
 import { toPersianDigits } from '../lib/shamsi'
+import { motion } from 'framer-motion'
+import { WordReveal } from './motion/primitives'
 
 export function DailyVerseCard({
   date,
@@ -34,14 +36,23 @@ export function DailyVerseCard({
       </div>
 
       <div className="vs-beyt">
-        <p className="vs-mesra">{line1}</p>
-        <p className="vs-mesra vs-mesra-2">{line2}</p>
+        <p className="vs-mesra">
+          <WordReveal text={line1} delay={0.25} />
+        </p>
+        <p className="vs-mesra vs-mesra-2">
+          <WordReveal text={line2} delay={0.25 + line1.split(/\s+/).length * 0.07 + 0.15} />
+        </p>
       </div>
 
-      <p className="vs-poet np-fa">
+      <motion.p
+        className="vs-poet np-fa"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.5, delay: 0.4 + (line1.split(/\s+/).length + line2.split(/\s+/).length) * 0.07 }}
+      >
         — {poet}
         {source ? <span className="np-small"> · {source}</span> : null}
-      </p>
+      </motion.p>
 
       {notice && <p className="np-small np-fa">{notice}</p>}
 
