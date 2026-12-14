@@ -56,7 +56,7 @@ export async function loadMentorData(): Promise<MentorData> {
   for (const r of qRows) {
     const title = r.chapter_id ? chapterTitle.get(r.chapter_id) : undefined
     const topic = (r.topic ?? '').trim() || 'بدون موضوع'
-    questions.set(r.id, title ? { id: r.id, groupKey: `ch:${r.chapter_id}`, groupLabel: title } : { id: r.id, groupKey: `t:${topic}`, groupLabel: topic })
+    questions.set(r.id, title ? { id: r.id, groupKey: `ch:${r.chapter_id}`, groupLabel: title, chapterId: r.chapter_id } : { id: r.id, groupKey: `t:${topic}`, groupLabel: topic })
   }
 
   const rank = (p?: string | null) => (p === 'high' ? 0 : p === 'medium' ? 1 : 2)
