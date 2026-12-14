@@ -16,6 +16,7 @@ import { localIsoDate, verseForDate } from '../lib/dailyVerse'
 import { DailyVerseCard } from '../components/DailyVerseCard'
 import { DailyCaseCard } from '../components/dailyCase/DailyCaseCard'
 import { TodayPatientsCard } from '../components/today/TodayPatientsCard'
+import { MentorCard } from '../components/today/MentorCard'
 import { DayCompleteBurst } from '../components/today/DayCompleteBurst'
 import { CELEBRATED_KEY, RING_CIRCUMFERENCE, ringOffset, shouldCelebrate } from '../lib/dayProgress'
 import { lazyPage } from '../lib/lazyPage'
@@ -435,6 +436,8 @@ export function TodayPage() {
         <StudyPlanCard today={localToday} libraryCards={libraryCards} dueCardsNow={dueLibraryCardsCapped.length} onProgress={onPlanProgress} />
       </Suspense>
       <DayCompleteBurst show={celebrate} onDone={endCelebrate} />
+
+      <MentorCard today={localToday} />
 
       {shownVerse && (
         <DailyVerseCard
