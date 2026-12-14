@@ -3,6 +3,7 @@
 // The calculators themselves are the shared module the peds-kb-mcp server and
 // the assistant run (supabase/functions/_shared/peds-kb/calc.ts), re-exported
 // here so the app shows exactly the same numbers.
+import { toGregorianIso } from './admissionDate'
 import * as C from '../../supabase/functions/_shared/peds-kb/calc.ts'
 
 export { C }
@@ -101,7 +102,8 @@ export const growthRef = (ageYears: number): GrowthRef => (ageYears < 5 ? 'WHO20
 
 /** Age in decimal years between two ISO dates. */
 export function ageYearsAt(dob: string, at: string): number {
-  return (new Date(at).getTime() - new Date(dob).getTime()) / (365.25 * 86400000)
+  // DOB may be stored as a Shamsi date; compare as Gregorian.
+  return (new Date(toGregorianIso(at)).getTime() - new Date(toGregorianIso(dob)).getTime()) / (365.25 * 86400000)
 }
 
 // ------------------------------------------------------------------ eGFR under a creatinine

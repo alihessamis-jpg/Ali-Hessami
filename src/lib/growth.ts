@@ -11,6 +11,7 @@
 // BP reference: 2017 AAP Clinical Practice Guideline (Flynn et al., Pediatrics
 // 2017;140(3):e20171904), Tables 3 & 4 (ages 1-<13, by height percentile) and
 // the simplified fixed thresholds the same guideline gives for ages >=13.
+import { toGregorianIso } from './admissionDate'
 import { WHO_WEIGHT_FOR_AGE, WHO_LENGTH_FOR_AGE, WHO_HEAD_CIRCUMFERENCE_FOR_AGE, type LmsPoint } from './growthData/who'
 import { CDC_STATURE_FOR_AGE, CDC_WEIGHT_FOR_AGE } from './growthData/cdc'
 import {
@@ -40,9 +41,11 @@ export function normalizeSex(sex: string | null | undefined): Sex | null {
 
 const DAYS_PER_MONTH = 30.4375
 
+// DOB is often stored as a Shamsi date ("1399-04-22"); both dates are
+// converted to Gregorian first, or the age would come out ~620 years.
 export function ageInMonths(dob: string, onDate: string): number | null {
-  const birth = new Date(dob)
-  const on = new Date(onDate)
+  const birth = new Date(toGregorianIso(dob))
+  const on = new Date(toGregorianIso(onDate))
   if (Number.isNaN(birth.getTime()) || Number.isNaN(on.getTime())) return null
   const days = (on.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24)
   if (days < 0) return null
@@ -404,4 +407,39 @@ export function assessBloodPressure(
     return { category: 'elevated', label: 'Elevated BP', note: `≥90th percentile (${p90.sbp}/${p90.dbp})`, p90, p95 }
   }
   return { category: 'normal', label: 'Normal BP', note: `Below 90th percentile (${p90.sbp}/${p90.dbp})`, p90, p95 }
+}
+
+// BP as a percentile band for display next to the reading. The AAP 2017
+// tables give the 50th/90th/95th percentiles only (plus the 95th + 12 mmHg
+// stage-2 line), so a reading is placed in a band between them rather than
+// given an exact percentile. Ages 13+ use the guideline's fixed cut-offs.
+export interface BpBand {
+  /** e.g. "<50th", "50–90th", "90–95th", "≥95th", "≥95th +12", or "≥120/80" style for 13+. */
+  band: string
+  category: BpCategory
+  label: string
+}
+
+export function bpPercentileBand(
+  sbp: number,
+  dbp: number,
+  ageYears: number,
+  sex: Sex,
+  heightPercentile: number | null
+): BpBand | null {
+  const a = assessBloodPressure(sbp, dbp, ageYears, sex, heightPercentile)
+  if (a.category === 'indeterminate') return null
+  if (ageYears >= 13) {
+    const band = { normal: '<120/80', elevated: '120–129/<80', stage1: '130–139/80–89', stage2: '≥140/90' }[a.category]
+    return { band, category: a.category, label: a.label }
+  }
+  if (a.category === 'stage2') return { band: '≥95th +12', category: a.category, label: a.label }
+  if (a.category === 'stage1') return { band: '≥95th', category: a.category, label: a.label }
+  if (a.category === 'elevated') return { band: '90–95th', category: a.category, label: a.label }
+  const row = findBpRow(BP_TABLE_2017[sex], Math.min(12, Math.max(1, Math.floor(ageYears))), 50)
+  if (!row) return { band: '<90th', category: a.category, label: a.label }
+  const hp = heightPercentile ?? 50
+  const s50 = interpolateHeightColumn(row.sbp, hp)
+  const d50 = interpolateHeightColumn(row.dbp, hp)
+  return { band: sbp < s50 && dbp < d50 ? '<50th' : '50–90th', category: a.category, label: a.label }
 }

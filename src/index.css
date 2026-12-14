@@ -13316,3 +13316,21 @@ html.force-reduced-motion .sk { animation: none !important; }
   font-size: 12px;
   text-align: center;
 }
+
+/* Percentile under weight / height / BP on the patient's vital tiles */
+.pd-vpct {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #17663a;
+  background: #e8f6ee;
+  border-radius: 999px;
+  padding: 1px 8px;
+  unicode-bidi: plaintext;
+}
+.pd-vpct.flag {
+  color: #9a3412;
+  background: #fdeee4;
+}
