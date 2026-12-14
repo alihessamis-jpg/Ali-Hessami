@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY_LUS_ZONES,
+  bpGatePassed,
   intervalHoursBetween,
   isLongInterdialyticInterval,
   primaryAnalysisExclusions,
@@ -36,11 +37,10 @@ describe('suggestLusGuidedDecision', () => {
 })
 
 describe('suggestedDryWeightStepKg', () => {
-  it('is 2% of target, rounded down to 50 g', () => {
-    expect(suggestedDryWeightStepKg(15)).toBeCloseTo(0.3)
-    expect(suggestedDryWeightStepKg(18)).toBeCloseTo(0.35)
-  })
-  it('is capped at the adult 500 g', () => {
+  it('is 1% of target, rounded to the nearest 50 g', () => {
+    expect(suggestedDryWeightStepKg(15)).toBeCloseTo(0.15)
+    expect(suggestedDryWeightStepKg(30)).toBeCloseTo(0.3)
+    expect(suggestedDryWeightStepKg(36.3)).toBeCloseTo(0.35)
     expect(suggestedDryWeightStepKg(50)).toBeCloseTo(0.5)
   })
   it('never returns less than 50 g for a valid weight', () => {
@@ -48,6 +48,29 @@ describe('suggestedDryWeightStepKg', () => {
   })
   it('returns null without a target', () => {
     expect(suggestedDryWeightStepKg(null)).toBeNull()
+  })
+})
+
+describe('bpGatePassed (>= 50th percentile for age/sex, AAP 2017)', () => {
+  // 50th percentile, 50th height column: boy 5 y = 94/53; girl 10 y = 99/60; boy 17 y = 117/68
+  it('passes at or above the 50th percentile with no IDH', () => {
+    expect(bpGatePassed(94, 53, false, 5, 'M')).toBe(true)
+    expect(bpGatePassed(105, 65, false, 10, 'F')).toBe(true)
+  })
+  it('fails when SBP or DBP is below the 50th percentile', () => {
+    expect(bpGatePassed(93, 60, false, 5, 'M')).toBe(false)
+    expect(bpGatePassed(110, 59, false, 10, 'F')).toBe(false)
+  })
+  it('fails with intradialytic hypotension', () => {
+    expect(bpGatePassed(120, 70, true, 10, 'F')).toBe(false)
+  })
+  it('uses the 17-year row for older patients and is unknown below 1 year', () => {
+    expect(bpGatePassed(117, 68, false, 17.8, 'M')).toBe(true)
+    expect(bpGatePassed(100, 60, false, 0.5, 'M')).toBeNull()
+    expect(bpGatePassed(100, 60, false, null, 'M')).toBeNull()
+  })
+  it('a young child no longer needs the adult 110/60', () => {
+    expect(bpGatePassed(100, 58, false, 6, 'F')).toBe(true)
   })
 })
 
