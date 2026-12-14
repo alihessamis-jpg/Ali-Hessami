@@ -13213,3 +13213,106 @@ html.force-reduced-motion .sk { animation: none !important; }
 .wk-done > div { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
 .wk-done .np-btn { min-height: 44px; }
 .wk-done-ok { font-weight: 800; color: #0B8A5F; animation: quiz-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* Growth tab: reference switch + the clinic's paper CDC charts */
+.growth-ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.growth-ref small {
+  color: var(--text-muted, #5c7291);
+}
+.growth-ref .np-seg button {
+  min-height: 40px;
+}
+.paper-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .paper-charts-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.paper-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--border, #d7e5f7);
+  border-radius: 12px;
+  padding: 6px;
+  text-align: right;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text, #10213f);
+  cursor: pointer;
+}
+.paper-chart.girl {
+  border-top: 3px solid #b8327a;
+}
+.paper-chart.boy {
+  border-top: 3px solid #1f3f9e;
+}
+.paper-chart img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f4f6fa;
+}
+.paper-chart-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(8, 14, 30, 0.92);
+  display: flex;
+  flex-direction: column;
+}
+.pcv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
+  color: #fff;
+  font-size: 14px;
+}
+.pcv-bar button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 18px;
+}
+.pcv-scroll {
+  flex: 1;
+  overflow: auto;
+  touch-action: pan-x pan-y pinch-zoom;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pcv-scroll img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pcv-scroll img.zoomed {
+  width: 260%;
+  max-width: none;
+}
+.pcv-hint {
+  margin: 0;
+  padding: 6px 14px calc(env(safe-area-inset-bottom) + 8px);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  text-align: center;
+}

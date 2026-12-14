@@ -1,18 +1,34 @@
 // Growth (height/weight/head circumference) and blood pressure percentile
 // calculations for pediatric patients.
 //
-// Growth references: WHO Child Growth Standards (2006) for birth-24 months
-// (head circumference to 36 months), CDC 2000 Growth Charts for 2-20 years —
-// this WHO-then-CDC handoff at 24 months is the combination recommended by
-// CDC itself for US/international pediatric use.
+// Growth references (chosen per device in the Growth tab, see GrowthReference):
+//  - 'who' (default): WHO Child Growth Standards (2006) for birth-24 months
+//    (head circumference to 36 months), CDC 2000 for 2-20 years -- the
+//    WHO-then-CDC handoff at 24 months that CDC itself recommends.
+//  - 'cdc': CDC 2000 throughout -- birth-24 months from the CDC infant tables
+//    (head circumference to 36 months), then CDC 2-20 years. This is what the
+//    clinic's printed paper growth charts show (percentiles 3-10-25-50-75-90-97).
 // BP reference: 2017 AAP Clinical Practice Guideline (Flynn et al., Pediatrics
 // 2017;140(3):e20171904), Tables 3 & 4 (ages 1-<13, by height percentile) and
 // the simplified fixed thresholds the same guideline gives for ages >=13.
 import { WHO_WEIGHT_FOR_AGE, WHO_LENGTH_FOR_AGE, WHO_HEAD_CIRCUMFERENCE_FOR_AGE, type LmsPoint } from './growthData/who'
 import { CDC_STATURE_FOR_AGE, CDC_WEIGHT_FOR_AGE } from './growthData/cdc'
+import {
+  CDC_INFANT_HEAD_CIRCUMFERENCE_FOR_AGE,
+  CDC_INFANT_LENGTH_FOR_AGE,
+  CDC_INFANT_WEIGHT_FOR_AGE,
+} from './growthData/cdcInfant'
 import { BP_TABLE_2017, HEIGHT_PERCENTILE_COLUMNS, type BpTableRow } from './growthData/bpFlynn2017'
 
 export type Sex = 'M' | 'F'
+
+/** Which growth reference to use under 2 years: WHO 2006 (default) or CDC 2000 (the clinic's paper charts). */
+export type GrowthReference = 'who' | 'cdc'
+
+export const GROWTH_REFERENCE_LABEL: Record<GrowthReference, string> = {
+  who: 'WHO 2006',
+  cdc: 'CDC 2000 · چارت مرکز',
+}
 
 export function normalizeSex(sex: string | null | undefined): Sex | null {
   if (!sex) return null
@@ -86,24 +102,38 @@ function percentileFor(value: number, table: LmsPoint[], ageMonths: number): num
 
 const WHO_CDC_HANDOFF_MONTHS = 24
 
-export function weightForAgePercentile(weightKg: number, ageMonths: number, sex: Sex): number {
-  const table = ageMonths < WHO_CDC_HANDOFF_MONTHS ? WHO_WEIGHT_FOR_AGE[sex] : CDC_WEIGHT_FOR_AGE[sex]
-  return percentileFor(weightKg, table, ageMonths)
+function weightTable(ageMonths: number, sex: Sex, ref: GrowthReference): LmsPoint[] {
+  if (ageMonths >= WHO_CDC_HANDOFF_MONTHS) return CDC_WEIGHT_FOR_AGE[sex]
+  return ref === 'cdc' ? CDC_INFANT_WEIGHT_FOR_AGE[sex] : WHO_WEIGHT_FOR_AGE[sex]
 }
 
-export function heightForAgePercentile(heightCm: number, ageMonths: number, sex: Sex): number {
-  const table = ageMonths < WHO_CDC_HANDOFF_MONTHS ? WHO_LENGTH_FOR_AGE[sex] : CDC_STATURE_FOR_AGE[sex]
-  return percentileFor(heightCm, table, ageMonths)
+function heightTable(ageMonths: number, sex: Sex, ref: GrowthReference): LmsPoint[] {
+  if (ageMonths >= WHO_CDC_HANDOFF_MONTHS) return CDC_STATURE_FOR_AGE[sex]
+  return ref === 'cdc' ? CDC_INFANT_LENGTH_FOR_AGE[sex] : WHO_LENGTH_FOR_AGE[sex]
+}
+
+export function weightForAgePercentile(weightKg: number, ageMonths: number, sex: Sex, ref: GrowthReference = 'who'): number {
+  return percentileFor(weightKg, weightTable(ageMonths, sex, ref), ageMonths)
+}
+
+export function heightForAgePercentile(heightCm: number, ageMonths: number, sex: Sex, ref: GrowthReference = 'who'): number {
+  return percentileFor(heightCm, heightTable(ageMonths, sex, ref), ageMonths)
 }
 
 const HEAD_CIRC_MAX_MONTHS = 36
 
-// WHO head-circumference-for-age reference only covers birth-36 months;
-// beyond that head circumference is not routinely tracked, so this returns
-// null rather than extrapolating.
-export function headCircumferenceForAgePercentile(hcCm: number, ageMonths: number, sex: Sex): number | null {
+// Both head-circumference references (WHO and CDC infant) cover birth-36
+// months; beyond that head circumference is not routinely tracked, so this
+// returns null rather than extrapolating.
+export function headCircumferenceForAgePercentile(
+  hcCm: number,
+  ageMonths: number,
+  sex: Sex,
+  ref: GrowthReference = 'who'
+): number | null {
   if (ageMonths > HEAD_CIRC_MAX_MONTHS) return null
-  return percentileFor(hcCm, WHO_HEAD_CIRCUMFERENCE_FOR_AGE[sex], ageMonths)
+  const table = ref === 'cdc' ? CDC_INFANT_HEAD_CIRCUMFERENCE_FOR_AGE[sex] : WHO_HEAD_CIRCUMFERENCE_FOR_AGE[sex]
+  return percentileFor(hcCm, table, ageMonths)
 }
 
 export function percentileLabel(pct: number): string {
@@ -128,17 +158,28 @@ export function isHighPercentile(pct: number): boolean {
 
 // --- Reference percentile curves (for charting) ---
 // Reverses the LMS transform to get the measurement value at a fixed
-// percentile, for the standard growth-chart bands (3rd/15th/50th/85th/97th).
+// percentile, for the standard growth-chart bands: WHO-style 3/15/50/85/97,
+// or the paper CDC charts' 3/10/25/50/75/90/97.
 
 export type GrowthMeasurement = 'weight' | 'height' | 'headCirc'
 
 export const REFERENCE_PERCENTILES = [3, 15, 50, 85, 97] as const
+export const CDC_CHART_PERCENTILES = [3, 10, 25, 50, 75, 90, 97] as const
 
+export function referencePercentiles(ref: GrowthReference): readonly number[] {
+  return ref === 'cdc' ? CDC_CHART_PERCENTILES : REFERENCE_PERCENTILES
+}
+
+// Standard-normal quantiles for each charted percentile.
 const PERCENTILE_Z: Record<number, number> = {
   3: -1.8808,
+  10: -1.2816,
   15: -1.0364,
+  25: -0.6745,
   50: 0,
+  75: 0.6745,
   85: 1.0364,
+  90: 1.2816,
   97: 1.8808,
 }
 
@@ -152,19 +193,27 @@ export interface ReferenceCurvePoint {
   values: Record<number, number>
 }
 
-function referenceTableFor(measurement: GrowthMeasurement, sex: Sex): LmsPoint[] {
-  if (measurement === 'headCirc') return WHO_HEAD_CIRCUMFERENCE_FOR_AGE[sex]
-  const whoTable = measurement === 'weight' ? WHO_WEIGHT_FOR_AGE[sex] : WHO_LENGTH_FOR_AGE[sex]
+function referenceTableFor(measurement: GrowthMeasurement, sex: Sex, ref: GrowthReference): LmsPoint[] {
+  if (measurement === 'headCirc')
+    return ref === 'cdc' ? CDC_INFANT_HEAD_CIRCUMFERENCE_FOR_AGE[sex] : WHO_HEAD_CIRCUMFERENCE_FOR_AGE[sex]
+  const infantTable =
+    ref === 'cdc'
+      ? measurement === 'weight'
+        ? CDC_INFANT_WEIGHT_FOR_AGE[sex]
+        : CDC_INFANT_LENGTH_FOR_AGE[sex]
+      : measurement === 'weight'
+        ? WHO_WEIGHT_FOR_AGE[sex]
+        : WHO_LENGTH_FOR_AGE[sex]
   const cdcTable = measurement === 'weight' ? CDC_WEIGHT_FOR_AGE[sex] : CDC_STATURE_FOR_AGE[sex]
-  const whoPart = whoTable.filter((p) => p.m < WHO_CDC_HANDOFF_MONTHS)
-  return [...whoPart, ...cdcTable]
+  const infantPart = infantTable.filter((p) => p.m < WHO_CDC_HANDOFF_MONTHS)
+  return [...infantPart, ...cdcTable]
 }
 
-export function buildReferenceCurve(measurement: GrowthMeasurement, sex: Sex): ReferenceCurvePoint[] {
-  const table = referenceTableFor(measurement, sex)
+export function buildReferenceCurve(measurement: GrowthMeasurement, sex: Sex, ref: GrowthReference = 'who'): ReferenceCurvePoint[] {
+  const table = referenceTableFor(measurement, sex, ref)
   return table.map((p) => {
     const values: Record<number, number> = {}
-    for (const pct of REFERENCE_PERCENTILES) {
+    for (const pct of referencePercentiles(ref)) {
       values[pct] = valueAtZ(p.L, p.M, p.S, PERCENTILE_Z[pct])
     }
     return { ageMonths: p.m, values }
@@ -182,13 +231,13 @@ export interface GrowthFalteringFlag {
 
 export function detectGrowthFaltering(
   points: Array<{ date: string; weightKg: number; ageMonths: number }>,
-  sex: Sex
+  sex: Sex,
+  ref: GrowthReference = 'who'
 ): GrowthFalteringFlag[] {
   if (points.length === 0) return []
   const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date))
   const zScored = sorted.map((p) => {
-    const table = p.ageMonths < WHO_CDC_HANDOFF_MONTHS ? WHO_WEIGHT_FOR_AGE[sex] : CDC_WEIGHT_FOR_AGE[sex]
-    const { L, M, S } = interpolateLms(table, p.ageMonths)
+    const { L, M, S } = interpolateLms(weightTable(p.ageMonths, sex, ref), p.ageMonths)
     return { ...p, z: lmsZ(p.weightKg, L, M, S) }
   })
 
