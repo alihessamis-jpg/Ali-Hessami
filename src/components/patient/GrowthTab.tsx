@@ -99,9 +99,17 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
       })
       setEntries((prev) => [...prev, entry].sort((a, b) => a.date.localeCompare(b.date)))
       if (entry.heightCm != null || entry.weightKg != null) {
+        // Keep the patient's own height/weight percentiles (shown and exported
+        // with the rest of the record) in step with the newest measurement.
+        const ageM = dob ? ageInMonths(dob, entry.date) : null
+        const canPct = ageM != null && sex != null && ageM <= 240
         updatePatient(patientId, {
-          ...(entry.heightCm != null ? { height: entry.heightCm } : {}),
-          ...(entry.weightKg != null ? { weight: entry.weightKg } : {}),
+          ...(entry.heightCm != null
+            ? { height: entry.heightCm, ...(canPct ? { heightPct: Math.round(heightForAgePercentile(entry.heightCm, ageM, sex, growthRef) * 10) / 10 } : {}) }
+            : {}),
+          ...(entry.weightKg != null
+            ? { weight: entry.weightKg, ...(canPct ? { weightPct: Math.round(weightForAgePercentile(entry.weightKg, ageM, sex, growthRef) * 10) / 10 } : {}) }
+            : {}),
         })
           .then(onPatientUpdated)
           .catch(() => undefined)

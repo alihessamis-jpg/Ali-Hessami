@@ -49,3 +49,12 @@ export function shamsiDoaOfIso(iso: string): string {
   const j = toJalaali(y, m, d)
   return `${j.jy}-${pad(j.jm)}-${pad(j.jd)}`
 }
+
+/**
+ * Any stored date (DOB, DOA, measurement date) as a Gregorian ISO date:
+ * Shamsi "1399-04-22" is converted, Gregorian passes through. Falls back to
+ * the text as given when it isn't a YYYY-MM-DD date.
+ */
+export function toGregorianIso(date: string): string {
+  return admissionIso(date) ?? date
+}

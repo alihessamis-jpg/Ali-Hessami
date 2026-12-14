@@ -3,6 +3,7 @@
 // hpi, vitals, exam…) stay there; everything new lives in one jsonb column,
 // patients.peds_history, shaped as PedsHistory below.
 
+import { toGregorianIso } from './admissionDate'
 import type { Patient } from '../types/domain'
 import { formatAge } from './patientAge'
 
@@ -500,7 +501,7 @@ export function cycleTri(map: TriMap | undefined, id: string): TriMap {
 /** Age in whole months from DOB if present, else from the decimal-year age field. */
 export function ageInMonths(p: Pick<Patient, 'dob' | 'age'>): number | null {
   if (p.dob) {
-    const d = new Date(p.dob)
+    const d = new Date(toGregorianIso(p.dob)) // DOB may be stored Shamsi
     if (!Number.isNaN(d.getTime())) {
       const now = new Date()
       let m = (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth())

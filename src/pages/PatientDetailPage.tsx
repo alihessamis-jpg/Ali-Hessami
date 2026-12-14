@@ -12,7 +12,9 @@ import { listGrowthEntries } from '../lib/api/growth'
 import { listLabEntries } from '../lib/api/labs'
 import { schwartzEGFR } from '../lib/formulas'
 import { isUnderlyingDiseaseDuplicate } from '../lib/clinicalFlags'
-import { toShamsi } from '../lib/shamsi'
+import { toPersianDigits, toShamsi } from '../lib/shamsi'
+import { ageInMonths, bpPercentileBand, heightForAgePercentile, normalizeSex, weightForAgePercentile } from '../lib/growth'
+import { useGrowthReference } from '../lib/growthReferencePref'
 import { OverviewTab } from '../components/patient/OverviewTab'
 import { lazyPage } from '../lib/lazyPage'
 import { AddToChartSheet } from '../components/patient/AddToChartSheet'
@@ -118,6 +120,7 @@ export function PatientDetailPage() {
   // tab at once, hidden, so all of this patient's data gets saved offline.
   const [searchParams] = useSearchParams()
   const offlinePrep = searchParams.get('offlinePrep') === '1'
+  const [growthRef] = useGrowthReference()
   const [patient, setPatient] = useState<Patient | null>(null)
   const [growthEntries, setGrowthEntries] = useState<GrowthEntry[]>([])
   const [labEntries, setLabEntries] = useState<LabEntry[]>([])
@@ -304,6 +307,48 @@ export function PatientDetailPage() {
   const latestWeight = latestWith((g) => g.weightKg != null)
   const latestHeight = latestWith((g) => g.heightCm != null)
   const latestBp = latestWith((g) => g.bpSystolic != null && g.bpDiastolic != null)
+
+  // Percentiles shown on the vital tiles, at the age on each measurement's
+  // date. A weight/height typed on the patient (admission form) but not yet
+  // in Growth counts as measured on the admission date (or today).
+  const fallbackDate = patient.doa ? admissionIso(patient.doa) ?? localIsoDate() : localIsoDate()
+  const shownWeight = latestWeight
+    ? { value: latestWeight.weightKg as number, date: latestWeight.date }
+    : patient.weight != null
+      ? { value: patient.weight, date: fallbackDate }
+      : null
+  const shownHeight = latestHeight
+    ? { value: latestHeight.heightCm as number, date: latestHeight.date }
+    : patient.height != null
+      ? { value: patient.height, date: fallbackDate }
+      : null
+  const sexCode = normalizeSex(patient.sex)
+  const pctAt = (date: string, f: (ageM: number) => number): number | null => {
+    if (!patient.dob || !sexCode) return null
+    const ageM = ageInMonths(patient.dob, date)
+    if (ageM == null || ageM > 240) return null
+    const v = f(ageM)
+    return Number.isFinite(v) ? v : null
+  }
+  const weightPct = shownWeight ? pctAt(shownWeight.date, (m) => weightForAgePercentile(shownWeight.value, m, sexCode!, growthRef)) : null
+  const heightPct = shownHeight ? pctAt(shownHeight.date, (m) => heightForAgePercentile(shownHeight.value, m, sexCode!, growthRef)) : null
+  const bpBand =
+    latestBp && patient.dob && sexCode
+      ? (() => {
+          const ageM = ageInMonths(patient.dob!, latestBp.date)
+          if (ageM == null || ageM > 216) return null
+          const hp = shownHeight ? pctAt(latestBp.date, (m) => heightForAgePercentile(shownHeight.value, m, sexCode, growthRef)) : null
+          return bpPercentileBand(latestBp.bpSystolic as number, latestBp.bpDiastolic as number, ageM / 12, sexCode, hp)
+        })()
+      : null
+  const pctText = (p: number | null) => {
+    if (p == null) return null
+    const shown = p < 1 ? '<۱' : p > 99 ? '>۹۹' : toPersianDigits(String(Math.round(p)))
+    return { text: `صدک ${shown}`, flag: p < 3 || p > 97 }
+  }
+  const weightPctInfo = pctText(weightPct)
+  const heightPctInfo = pctText(heightPct)
+  const bpInfo = bpBand ? { text: `BP ${bpBand.band}`, flag: bpBand.category !== 'normal' } : null
   const crEntries = labEntries.filter((e) => e.test === 'Creatinine' && e.value != null).sort((a, b) => a.date.localeCompare(b.date))
   const latestCr = crEntries.length > 0 ? crEntries[crEntries.length - 1] : null
   const latestEGFR = latestCr && patient.height ? schwartzEGFR(patient.height, latestCr.value as number) : null
@@ -447,17 +492,19 @@ export function PatientDetailPage() {
         {[
           {
             label: 'Weight',
-            value: latestWeight ? `${latestWeight.weightKg}` : null,
+            value: shownWeight ? `${shownWeight.value}` : null,
             unit: 'kg',
-            date: latestWeight?.date ?? null,
+            date: shownWeight?.date ?? null,
+            pct: weightPctInfo,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },
           {
             label: 'Height / length',
-            value: latestHeight ? `${latestHeight.heightCm}` : null,
+            value: shownHeight ? `${shownHeight.value}` : null,
             unit: 'cm',
-            date: latestHeight?.date ?? null,
+            date: shownHeight?.date ?? null,
+            pct: heightPctInfo,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },
@@ -466,6 +513,7 @@ export function PatientDetailPage() {
             value: latestBp ? `${latestBp.bpSystolic}/${latestBp.bpDiastolic}` : null,
             unit: 'mmHg',
             date: latestBp?.date ?? null,
+            pct: bpInfo,
             empty: 'Not recorded',
             go: 'growth' as Tab,
           },
@@ -476,6 +524,7 @@ export function PatientDetailPage() {
             date: latestCr ? latestCr.date : null,
             empty: 'No labs yet',
             go: 'labs' as Tab,
+            pct: null as { text: string; flag: boolean } | null,
           },
         ].map((v) => (
           <button key={v.label} type="button" className={v.value ? 'pd-vtile' : 'pd-vtile empty'} onClick={() => navigateTo(v.go)}>
@@ -483,6 +532,11 @@ export function PatientDetailPage() {
             <b>
               {v.value ?? '—'} {v.value && v.unit && <small>{v.unit}</small>}
             </b>
+            {v.pct && (
+              <span className={v.pct.flag ? 'pd-vpct flag' : 'pd-vpct'} dir="rtl">
+                {v.pct.text}
+              </span>
+            )}
             <span className="pd-vdate fa">{v.date ? toShamsi(v.date) : v.empty}</span>
             <span className="pd-vadd" aria-hidden="true">
               +

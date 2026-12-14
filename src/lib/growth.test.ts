@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ageInMonths,
+  bpPercentileBand,
   buildReferenceCurve,
   headCircumferenceForAgePercentile,
   heightForAgePercentile,
@@ -50,5 +52,30 @@ describe('growth references', () => {
     expect(hc[3]).toBeCloseTo(46.4, 0)
     expect(hc[97]).toBeCloseTo(52.6, 0)
     expect(headCircumferenceForAgePercentile(45, 40, 'M', 'cdc')).toBeNull()
+  })
+})
+
+describe('bpPercentileBand (AAP 2017)', () => {
+  it('places a 10-year-old boy at the 50th height percentile into bands', () => {
+    // Table 4, boys 10 y, 50th height: 50th 100/62, 90th 112/74, 95th 116/77.
+    expect(bpPercentileBand(95, 55, 10.2, 'M', 50)!.band).toBe('<50th')
+    expect(bpPercentileBand(105, 65, 10.2, 'M', 50)!.band).toBe('50–90th')
+    expect(bpPercentileBand(113, 65, 10.2, 'M', 50)!.band).toBe('90–95th')
+    expect(bpPercentileBand(117, 65, 10.2, 'M', 50)!.band).toBe('≥95th')
+    expect(bpPercentileBand(129, 65, 10.2, 'M', 50)!.band).toBe('≥95th +12')
+  })
+
+  it('uses fixed cut-offs from 13 years and nothing under 1 year', () => {
+    expect(bpPercentileBand(132, 70, 14, 'F', 50)!.band).toBe('130–139/80–89')
+    expect(bpPercentileBand(90, 50, 0.5, 'F', 50)).toBeNull()
+  })
+})
+
+describe('ageInMonths with a Shamsi DOB', () => {
+  it('converts a Shamsi date of birth before measuring age', () => {
+    // 1399-04-22 = 2020-07-12; on 2026-09-14 that is ~74 months.
+    const m = ageInMonths('1399-04-22', '2026-09-14')!
+    expect(m).toBeGreaterThan(73.5)
+    expect(m).toBeLessThan(74.5)
   })
 })
