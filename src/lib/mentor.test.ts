@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOpenGap, pickWarmup, warmupDoneCount, weakAreas, type MentorAttempt, type MentorQuestion } from './mentor'
+import { drillPromptForArea, drillPromptForGaps, gapTopicKey, groupGaps, isOpenGap, pickWarmup, warmupDoneCount, weakAreas, type MentorAttempt, type MentorQuestion } from './mentor'
 
 const q = (id: string, groupKey: string): MentorQuestion => ({ id, groupKey, groupLabel: groupKey.toUpperCase() })
 const questions = new Map(
@@ -77,5 +77,43 @@ describe('isOpenGap', () => {
     expect(isOpenGap(null)).toBe(true)
     expect(isOpenGap('Resolved')).toBe(false)
     expect(isOpenGap('done')).toBe(false)
+  })
+})
+
+describe('gap topics', () => {
+  it('groups Persian+English and English-only names of the same topic', () => {
+    expect(gapTopicKey('دیالیز صفاقی (Peritoneal Dialysis)')).toEqual({ key: 'peritoneal dialysis', label: 'Peritoneal Dialysis' })
+    expect(gapTopicKey(' Peritoneal  Dialysis ').key).toBe('peritoneal dialysis')
+    expect(gapTopicKey('هیپرکالمی').label).toBe('هیپرکالمی')
+  })
+
+  it('counts and sorts groups, keeping descriptions', () => {
+    const g = groupGaps([
+      { topic: 'Peritoneal Dialysis', description: 'q1' },
+      { topic: 'دیالیز صفاقی (Peritoneal Dialysis)', description: 'q2' },
+      { topic: 'Dialysis', description: null },
+    ])
+    expect(g.map((x) => [x.label, x.count])).toEqual([
+      ['Peritoneal Dialysis', 2],
+      ['Dialysis', 1],
+    ])
+    expect(g[0].descriptions).toEqual(['q1', 'q2'])
+  })
+})
+
+describe('drill prompts', () => {
+  it('names the area and its accuracy', () => {
+    const p = drillPromptForArea({ key: 'k', label: 'CKD-MBD', chapterId: null, attempted: 106, correct: 73, percent: 69 })
+    expect(p).toContain('امتحانم کن')
+    expect(p).toContain('CKD-MBD')
+    expect(p).toContain('69٪')
+  })
+
+  it('includes at most 3 shortened gap examples', () => {
+    const long = 'x'.repeat(500)
+    const p = drillPromptForGaps({ key: 'pd', label: 'PD', count: 5, descriptions: [long, 'b', 'c', 'd'] })
+    expect(p).toContain('1. ' + 'x'.repeat(220) + '…')
+    expect(p).toContain('3. c')
+    expect(p).not.toContain('4. d')
   })
 })

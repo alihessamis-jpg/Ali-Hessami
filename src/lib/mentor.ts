@@ -20,11 +20,14 @@ export interface MentorQuestion {
   id: string
   groupKey: string
   groupLabel: string
+  /** set when the group is a library chapter (lets «امتحانم کن» search it first) */
+  chapterId?: string | null
 }
 
 export interface WeakArea {
   key: string
   label: string
+  chapterId: string | null
   attempted: number
   correct: number
   /** 0–100 */
@@ -56,7 +59,7 @@ export function weakAreas(
   for (const [qid, ok] of last) {
     const q = questions.get(qid)
     if (!q) continue
-    const g = groups.get(q.groupKey) ?? { key: q.groupKey, label: q.groupLabel, attempted: 0, correct: 0, percent: 0 }
+    const g = groups.get(q.groupKey) ?? { key: q.groupKey, label: q.groupLabel, chapterId: q.chapterId ?? null, attempted: 0, correct: 0, percent: 0 }
     g.attempted++
     if (ok) g.correct++
     groups.set(q.groupKey, g)
@@ -107,4 +110,49 @@ const CLOSED = new Set(['resolved', 'done', 'closed'])
 
 export function isOpenGap(status: string | null | undefined): boolean {
   return !CLOSED.has((status ?? '').toLowerCase())
+}
+
+/**
+ * Knowledge-gap topics are typed by hand, so the same subject shows up as
+ * «دیالیز صفاقی (Peritoneal Dialysis)» and «Peritoneal Dialysis». Group them
+ * by the English name in parentheses when there is one, else the whole text.
+ */
+export function gapTopicKey(topic: string): { key: string; label: string } {
+  const t = topic.trim()
+  const m = t.match(/\(([^()]*[A-Za-z][^()]*)\)\s*$/)
+  const label = (m ? m[1] : t).trim() || 'بدون موضوع'
+  return { key: label.toLowerCase().replace(/\s+/g, ' '), label }
+}
+
+export interface GapGroup {
+  key: string
+  label: string
+  count: number
+  /** the gaps' own text (newest first), for the drill prompt */
+  descriptions: string[]
+}
+
+export function groupGaps(gaps: { topic: string; description?: string | null }[]): GapGroup[] {
+  const m = new Map<string, GapGroup>()
+  for (const g of gaps) {
+    const { key, label } = gapTopicKey(g.topic)
+    const grp = m.get(key) ?? { key, label, count: 0, descriptions: [] }
+    grp.count++
+    if (g.description?.trim()) grp.descriptions.push(g.description.trim())
+    m.set(key, grp)
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+/** what the «امتحانم کن» button sends to the assistant (tutor mode on) */
+export function drillPromptForArea(w: WeakArea): string {
+  return `امتحانم کن: «${w.label}». این مبحث جزو نقطه‌ضعف‌های من است (${w.percent}٪ درست در ${w.attempted} سؤال). از پایه تا کاربرد بالینی و سطح بورد، سؤال به سؤال جلو برو و هر جوابم را ارزیابی کن.`
+}
+
+export function drillPromptForGaps(g: GapGroup, maxExamples = 3, maxLen = 220): string {
+  const ex = g.descriptions
+    .slice(0, maxExamples)
+    .map((d, i) => `${i + 1}. ${d.length > maxLen ? d.slice(0, maxLen) + '…' : d}`)
+    .join('\n')
+  return `امتحانم کن: «${g.label}». ${g.count} گپ دانشی باز در این مبحث دارم${ex ? '، مثلاً:\n' + ex + '\n' : '. '}همین نقاط را سؤال به سؤال از من بپرس، هر جوابم را ارزیابی کن و با منبع آموزش بده.`
 }
