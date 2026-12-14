@@ -10299,7 +10299,7 @@ html.force-reduced-motion .pc-ecg-line {
     --as-renal-soft: #2a191c;
     --as-teal: #3fc9cb;
     --as-teal-bg: #0f2a2b;
-    --as-ink: #f5e9ea;
+    --as-ink: #e6d8da;
     --as-mute: #b89ca0;
     --as-line: #3a2328;
     --as-card: #1f1215;
@@ -10324,7 +10324,8 @@ html.force-reduced-motion .pc-ecg-line {
   .as-sheet, .as-chat.as-v-page, .as-page { color-scheme: dark; }
   .as-sheet { box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.6); }
   .as-composer { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); }
-  .as-msg.u .as-b { color: #1b0c0f; }
+  /* the user's own messages: a calm, low-glare surface instead of a full bright-rose fill (long drill prompts were hard on the eyes) */
+  .as-msg.u .as-b { background: #33202a; color: #e6d8da; border: 1px solid #4a2d36; }
   .as-ib.send, .as-ib.send:hover, .as-ib.send:focus, .as-chip.on, .as-chip.solid { color: #1b0c0f; }
   .pc-ai-chips.reader .pc-ai-chip { background: var(--as-card); }
 }
