@@ -12,8 +12,12 @@ import {
   normalizeSex,
   percentileLabel,
   weightForAgePercentile,
+  GROWTH_REFERENCE_LABEL,
   type BpAssessment,
+  type GrowthReference,
 } from '../../lib/growth'
+import { useGrowthReference } from '../../lib/growthReferencePref'
+import { PaperGrowthCharts } from './PaperGrowthCharts'
 import { toShamsi } from '../../lib/shamsi'
 import { GrowthChart } from './GrowthChart'
 import { BpChart } from './BpChart'
@@ -53,6 +57,7 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState(emptyDraft)
   const [submitting, setSubmitting] = useState(false)
+  const [growthRef, setGrowthRef] = useGrowthReference()
 
   useEffect(() => {
     refresh()
@@ -128,9 +133,9 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
         map.set(e.id, { ageMonths: null, heightPct: null, weightPct: null, hcPct: null, bp: null })
         continue
       }
-      const heightPct = e.heightCm != null ? heightForAgePercentile(e.heightCm, ageMonths, sex) : null
-      const weightPct = e.weightKg != null ? weightForAgePercentile(e.weightKg, ageMonths, sex) : null
-      const hcPct = e.headCircCm != null ? headCircumferenceForAgePercentile(e.headCircCm, ageMonths, sex) : null
+      const heightPct = e.heightCm != null ? heightForAgePercentile(e.heightCm, ageMonths, sex, growthRef) : null
+      const weightPct = e.weightKg != null ? weightForAgePercentile(e.weightKg, ageMonths, sex, growthRef) : null
+      const hcPct = e.headCircCm != null ? headCircumferenceForAgePercentile(e.headCircCm, ageMonths, sex, growthRef) : null
       const bp =
         e.bpSystolic != null && e.bpDiastolic != null
           ? assessBloodPressure(e.bpSystolic, e.bpDiastolic, ageYears, sex, heightPct)
@@ -138,7 +143,7 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
       map.set(e.id, { ageMonths, heightPct, weightPct, hcPct, bp })
     }
     return map
-  }, [entries, dob, sex])
+  }, [entries, dob, sex, growthRef])
 
   const falteringFlags = useMemo(() => {
     if (!dob || !sex) return []
@@ -146,8 +151,8 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
       .filter((e) => e.weightKg != null)
       .map((e) => ({ date: e.date, weightKg: e.weightKg as number, ageMonths: ageInMonths(dob, e.date) }))
       .filter((p): p is { date: string; weightKg: number; ageMonths: number } => p.ageMonths != null)
-    return detectGrowthFaltering(points, sex)
-  }, [entries, dob, sex])
+    return detectGrowthFaltering(points, sex, growthRef)
+  }, [entries, dob, sex, growthRef])
 
   const latest = entries.length > 0 ? entries[entries.length - 1] : null
   const latestComputed = latest ? computed.get(latest.id) : undefined
@@ -196,12 +201,26 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
         </p>
       )}
 
+      <div className="growth-ref" dir="rtl">
+        <span>مرجع صدک زیر ۲ سال:</span>
+        <div className="np-seg" role="group" aria-label="Growth reference">
+          {(['who', 'cdc'] as GrowthReference[]).map((r) => (
+            <button key={r} type="button" className={growthRef === r ? 'on' : ''} onClick={() => setGrowthRef(r)}>
+              {GROWTH_REFERENCE_LABEL[r]}
+            </button>
+          ))}
+        </div>
+        <small>از ۲ سالگی هر دو CDC 2000 هستند.</small>
+      </div>
+
       <WhoZScoreCard patient={patient} entries={entries} />
 
       {latestComputed && (latestComputed.heightPct != null || latestComputed.weightPct != null || latestComputed.hcPct != null) && (
         <div className="dash-card">
           <div className="dash-card-header">
-            <h2 className="dash-card-title">Latest percentiles ({toShamsi(latest!.date)})</h2>
+            <h2 className="dash-card-title">
+              Latest percentiles ({toShamsi(latest!.date)}) · {growthRef === 'cdc' ? 'CDC 2000' : 'WHO/CDC'}
+            </h2>
           </div>
           <ul className="study-link-list">
             {latestComputed.weightPct != null && (
@@ -234,15 +253,16 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
       {sex && (chartPoints.weight.length > 0 || chartPoints.height.length > 0 || chartPoints.headCirc.length > 0) && (
         <>
           {chartPoints.weight.length > 0 && (
-            <GrowthChart measurement="weight" sex={sex} unit="kg" title="Weight-for-age" patientPoints={chartPoints.weight} />
+            <GrowthChart measurement="weight" sex={sex} growthRef={growthRef} unit="kg" title="Weight-for-age" patientPoints={chartPoints.weight} />
           )}
           {chartPoints.height.length > 0 && (
-            <GrowthChart measurement="height" sex={sex} unit="cm" title="Height/length-for-age" patientPoints={chartPoints.height} />
+            <GrowthChart measurement="height" sex={sex} growthRef={growthRef} unit="cm" title="Height/length-for-age" patientPoints={chartPoints.height} />
           )}
           {chartPoints.headCirc.length > 0 && (
             <GrowthChart
               measurement="headCirc"
               sex={sex}
+              growthRef={growthRef}
               unit="cm"
               title="Head circumference-for-age"
               patientPoints={chartPoints.headCirc}
@@ -250,6 +270,8 @@ export function GrowthTab({ patientId, patient, onPatientUpdated }: Props) {
           )}
         </>
       )}
+
+      <PaperGrowthCharts sex={sex} />
 
       {sex && bpChartPoints.length > 0 && (
         <BpChart sex={sex} heightPercentile={latestHeightPercentile} patientPoints={bpChartPoints} />

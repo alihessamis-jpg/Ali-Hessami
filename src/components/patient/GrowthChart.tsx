@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { buildReferenceCurve, REFERENCE_PERCENTILES, type GrowthMeasurement, type Sex } from '../../lib/growth'
+import { buildReferenceCurve, referencePercentiles, type GrowthMeasurement, type GrowthReference, type Sex } from '../../lib/growth'
 import { toShamsi } from '../../lib/shamsi'
 import { motionAllowed } from '../../lib/motionPref'
 
@@ -16,13 +16,18 @@ interface Props {
   unit: string
   title: string
   patientPoints: PatientPoint[]
+  growthRef?: GrowthReference
 }
 
 const PERCENTILE_STYLE: Record<number, { stroke: string; dash?: string; width: number }> = {
   3: { stroke: '#d97706', dash: '4 3', width: 1 },
+  10: { stroke: '#cbd5e1', dash: '2 3', width: 1 },
   15: { stroke: '#94a3b8', dash: '4 3', width: 1 },
+  25: { stroke: '#94a3b8', dash: '4 3', width: 1 },
   50: { stroke: '#64748b', width: 1.5 },
+  75: { stroke: '#94a3b8', dash: '4 3', width: 1 },
   85: { stroke: '#94a3b8', dash: '4 3', width: 1 },
+  90: { stroke: '#cbd5e1', dash: '2 3', width: 1 },
   97: { stroke: '#d97706', dash: '4 3', width: 1 },
 }
 
@@ -31,8 +36,8 @@ function ageLabel(months: number): string {
   return `${(months / 12).toFixed(1)}y`
 }
 
-export function GrowthChart({ measurement, sex, unit, title, patientPoints }: Props) {
-  const refCurve = useMemo(() => buildReferenceCurve(measurement, sex), [measurement, sex])
+export function GrowthChart({ measurement, sex, unit, title, patientPoints, growthRef = 'who' }: Props) {
+  const refCurve = useMemo(() => buildReferenceCurve(measurement, sex, growthRef), [measurement, sex, growthRef])
 
   const maxAgeMonths = useMemo(() => {
     const tableMax = refCurve[refCurve.length - 1]?.ageMonths ?? 24
@@ -43,11 +48,11 @@ export function GrowthChart({ measurement, sex, unit, title, patientPoints }: Pr
 
   const curveLines = useMemo(
     () =>
-      REFERENCE_PERCENTILES.map((pct) => ({
+      referencePercentiles(growthRef).map((pct) => ({
         pct,
         data: refCurve.filter((p) => p.ageMonths <= maxAgeMonths).map((p) => ({ ageMonths: p.ageMonths, value: p.values[pct] })),
       })),
-    [refCurve, maxAgeMonths]
+    [refCurve, maxAgeMonths, growthRef]
   )
 
   const patientData = useMemo(
@@ -109,7 +114,9 @@ export function GrowthChart({ measurement, sex, unit, title, patientPoints }: Pr
         </ResponsiveContainer>
       </div>
       <p className="patient-meta">
-        Dashed amber lines: 3rd/97th percentile · dashed grey: 15th/85th · solid grey: 50th (median) · blue: this patient
+        {growthRef === 'cdc'
+          ? 'CDC 2000 (as on the paper charts) · amber: 3rd/97th · grey: 10th/25th/75th/90th · solid: 50th · blue: this patient'
+          : 'WHO <2 y, CDC 2000 from 2 y · amber: 3rd/97th · dashed grey: 15th/85th · solid: 50th · blue: this patient'}
         {patientData.length > 0 ? ` (${patientData.length} measurement${patientData.length === 1 ? '' : 's'})` : ''}.
       </p>
       {patientData.length > 0 && (

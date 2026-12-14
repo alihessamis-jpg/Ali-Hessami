@@ -41,6 +41,7 @@ import {
 } from '../lib/pedsHistory'
 import { EXAM_GENERAL, visibleExamSystems, vitalRanges, type ExamSystem } from '../lib/pedsExam'
 import { assessBloodPressure, headCircumferenceForAgePercentile, heightForAgePercentile, normalizeSex, weightForAgePercentile } from '../lib/growth'
+import { getGrowthReference } from '../lib/growthReferencePref'
 import { askAssistant } from '../lib/api/assistant'
 import { FilesPanel, LabsPanel } from '../components/history/ParaclinicPanels'
 import { HxArea, HxCard, HxIcon, HxInput, HxLabel, HxSegmented, TriChips, TriLegend } from '../components/history/HistoryFields'
@@ -214,13 +215,14 @@ export function HistoryWizardPage() {
     const out: { w?: string; h?: string; hc?: string; hPct?: number } = {}
     if (ageM == null || !sexCode) return out
     const fmt = (v: number | null) => (v == null || Number.isNaN(v) ? undefined : `صدک ${toPersianDigits(Math.round(v))}`)
-    if (form.weight) out.w = fmt(weightForAgePercentile(form.weight, ageM, sexCode))
+    const ref = getGrowthReference() // same reference as the Growth tab's switch
+    if (form.weight) out.w = fmt(weightForAgePercentile(form.weight, ageM, sexCode, ref))
     if (form.height) {
-      const hp = heightForAgePercentile(form.height, ageM, sexCode)
+      const hp = heightForAgePercentile(form.height, ageM, sexCode, ref)
       out.h = fmt(hp)
       out.hPct = hp
     }
-    if (hx.hc && Number(hx.hc)) out.hc = fmt(headCircumferenceForAgePercentile(Number(hx.hc), ageM, sexCode))
+    if (hx.hc && Number(hx.hc)) out.hc = fmt(headCircumferenceForAgePercentile(Number(hx.hc), ageM, sexCode, ref))
     return out
   })()
   const bp = (() => {
