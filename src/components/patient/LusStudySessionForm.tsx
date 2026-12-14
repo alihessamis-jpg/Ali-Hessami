@@ -20,7 +20,7 @@ import {
 } from '../../lib/lusStudy'
 import { LUS_COINTERVENTIONS } from '../../lib/lusStudyEnrollment'
 import { formatAge, yearsSince } from '../../lib/patientAge'
-import { ageInMonths, ageInYears, heightForAgePercentile, normalizeSex } from '../../lib/growth'
+import { ageInMonths, ageInYears, heightForAgePercentile, normalizeSex, bp50thPercentileForAgeSex } from '../../lib/growth'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
 import type {
   InvestigatorVolumeAssessment,
@@ -358,6 +358,10 @@ export function LusStudySessionForm({
     ]
   )
 
+  const gateSex = normalizeSex(patientSex)
+  const gateAgeY = (patientDob ? ageInYears(patientDob, sessionDate) : null) ?? patientAge ?? null
+  const bp50 = gateSex && gateAgeY != null ? bp50thPercentileForAgeSex(gateAgeY, gateSex) : null
+
   const suggestion = useMemo(
     () =>
       showPostHd && studyGroup === 'group2_lus_guided'
@@ -368,7 +372,7 @@ export function LusStudySessionForm({
             intradialyticMuscleCramp,
             investigatorVolumeAssessment: investigatorVolumeAssessment || null,
             respiratoryInfectionOrFever: flags.currentRespInfection || flags.fever,
-            bpGatePassed: bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension),
+            bpGatePassed: bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension, gateAgeY, gateSex),
           })
         : null,
     [
@@ -383,6 +387,8 @@ export function LusStudySessionForm({
       flags.fever,
       postHdSbp,
       postHdDbp,
+      gateAgeY,
+      gateSex,
     ]
   )
 
@@ -427,7 +433,7 @@ export function LusStudySessionForm({
         lusImageQuality: extra.lusImageQuality || null,
         studyDay: xNum('studyDay'),
       }),
-      bpGate: showPostHd ? bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension) : null,
+      bpGate: showPostHd ? bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension, ageY, sex) : null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1057,9 +1063,10 @@ export function LusStudySessionForm({
                 </select>
               </label>
               <p className="patient-meta">
-                Suggested step for this child (2% of target, max 0.5 kg):{' '}
+                Suggested step for this child (1% of target weight):{' '}
                 {derivedExtra.stepKg != null ? `${derivedExtra.stepKg.toFixed(2)} kg` : '—'} ·{' '}
-                Protocol BP gate (end-session BP &gt; 110/60 and no IDH):{' '}
+                Protocol BP gate (end-session SBP and DBP ≥ 50th percentile for age/sex
+                {bp50 ? ` = ${bp50.sbp}/${bp50.dbp}` : ''}, and no IDH):{' '}
                 {derivedExtra.bpGate == null ? '—' : derivedExtra.bpGate ? 'passed' : 'NOT passed — no reduction per protocol'} · New
                 target weight: {derivedExtra.newTarget != null ? `${derivedExtra.newTarget.toFixed(2)} kg` : '—'}
               </p>

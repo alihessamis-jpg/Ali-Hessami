@@ -7,7 +7,7 @@ import type {
   LusZoneScores,
   SuggestedLusDecision,
 } from '../types/domain'
-import { assessBloodPressure, type Sex } from './growth'
+import { assessBloodPressure, bp50thPercentileForAgeSex, type Sex } from './growth'
 
 export const EMPTY_LUS_ZONES: LusZoneScores = {
   r1: null,
@@ -202,7 +202,7 @@ export function suggestLusGuidedDecision(input: LusDecisionInput): LusDecisionSu
   if (congested && !ivcSmall && input.bpGatePassed === false) {
     return {
       decision: 'no_change',
-      reasons: ['LUS congested but protocol BP gate not passed (end-session BP ≤ 110/60 or IDH) — no reduction this cycle'],
+      reasons: ['LUS congested but protocol BP gate not passed (end-session SBP or DBP < 50th percentile for age/sex, or IDH) — no reduction this cycle'],
     }
   }
   if (congested && !ivcSmall) {
@@ -389,11 +389,23 @@ export function newTargetWeight(
   return decision === 'decrease' ? targetKg - step : targetKg + step
 }
 
-// Proposal / Kaysi protocol gate: reduce only if end-of-session BP is above
-// 110/60 mmHg and there was no intradialytic hypotension.
-export function bpGatePassed(postSbp: number | null, postDbp: number | null, idh: boolean): boolean | null {
-  if (postSbp == null || postDbp == null) return null
-  return postSbp > 110 && postDbp > 60 && !idh
+// Protocol BP gate (pediatric adaptation of Kaysi's adult > 110/60 rule,
+// set by the thesis supervisor 2026-12-14): reduce the dry weight only if
+// end-of-session SBP and DBP are both at or above the 50th percentile for
+// age and sex (AAP 2017 table, 50th height-percentile column) and there was
+// no intradialytic hypotension. null = cannot be judged (missing BP, age or
+// sex, or age < 1 y where the table has no row).
+export function bpGatePassed(
+  postSbp: number | null,
+  postDbp: number | null,
+  idh: boolean,
+  ageYears: number | null,
+  sex: Sex | null
+): boolean | null {
+  if (postSbp == null || postDbp == null || ageYears == null || sex == null) return null
+  const p50 = bp50thPercentileForAgeSex(ageYears, sex)
+  if (!p50) return null
+  return postSbp >= p50.sbp && postDbp >= p50.dbp && !idh
 }
 
 export const STUDY_DAYS = [1, 15, 30, 45, 60] as const
@@ -421,18 +433,16 @@ export function intervalHoursBetween(previousEndIso: string | null, thisStartIso
   return (b - a) / 3_600_000
 }
 
-// Dry-weight step for the LUS-guided arm. The adult protocol (Kaysi et al.,
-// Kidney360 2026) uses a flat 500 g, which is ~3% of a 15 kg child. This
-// scales the step to body size: 2% of target weight, never more than the
-// adult 500 g, rounded down to 50 g. PROTOCOL PARAMETER -- confirm the
-// percentage with the thesis supervisor before use.
-export const DW_STEP_PCT = 2
-export const DW_STEP_CAP_KG = 0.5
+// Dry-weight step for the LUS-guided arm: 1% of the current target (dry)
+// weight per step, set by the thesis supervisor 2026-12-14 in place of the
+// adult protocol's flat 500 g (Kaysi et al., Kidney360 2026). Rounded to the
+// nearest 50 g (the resolution of the unit scale), never below 50 g.
+export const DW_STEP_PCT = 1
 
 export function suggestedDryWeightStepKg(targetKg: number | null): number | null {
   if (targetKg == null || !(targetKg > 0)) return null
-  const raw = Math.min((targetKg * DW_STEP_PCT) / 100, DW_STEP_CAP_KG)
-  const stepped = Math.floor(raw * 20 + 1e-9) / 20
+  const raw = (targetKg * DW_STEP_PCT) / 100
+  const stepped = Math.round(raw * 20 + 1e-9) / 20
   return stepped > 0 ? stepped : 0.05
 }
 

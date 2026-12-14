@@ -1,13 +1,14 @@
 import type { LusWithdrawalReason } from '../types/domain'
 
-// Eligibility items exactly as listed in the approved proposal (SUMS
-// research questionnaire, section 12-b), so the CONSORT flow and the
+// Eligibility items as listed in the proposal (SUMS research questionnaire,
+// section 12-b; sessions/week changed from >= 3 to >= 2 by the supervisor on
+// 2026-12-14), so the CONSORT flow and the
 // thesis "methods" table can be built straight from the stored checklists.
 export const LUS_INCLUSION_CRITERIA = [
   'Age < 18 years',
   'CKD stage 5 (eGFR < 15) / ESKD',
   'Maintenance HD for ≥ 1 month',
-  '≥ 3 HD sessions per week',
+  '≥ 2 HD sessions per week (regular schedule)',
   'Written informed consent from parent / legal guardian',
 ]
 

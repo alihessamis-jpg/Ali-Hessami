@@ -257,6 +257,18 @@ function bpThresholds(ageYears: number, sex: Sex, heightPercentile: number) {
   }
 }
 
+// 50th-percentile SBP/DBP for age and sex from the AAP 2017 table, read at the
+// 50th height-percentile column (age only, as the LUS thesis protocol
+// specifies). Ages above 17 use the 17-year row; below 1 year there is no row.
+export function bp50thPercentileForAgeSex(ageYears: number, sex: Sex): { sbp: number; dbp: number } | null {
+  if (!(ageYears >= 1)) return null
+  const ageRow = Math.min(17, Math.floor(ageYears))
+  const row = findBpRow(BP_TABLE_2017[sex], ageRow, 50)
+  if (!row) return null
+  const col = HEIGHT_PERCENTILE_COLUMNS.indexOf(50)
+  return { sbp: row.sbp[col], dbp: row.dbp[col] }
+}
+
 export interface BpReferenceCurvePoint {
   ageYears: number
   sbp50: number
