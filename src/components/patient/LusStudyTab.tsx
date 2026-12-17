@@ -81,7 +81,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
     }
   }
 
-  async function handleSaveSession(draft: LusStudySessionDraft) {
+  async function handleSaveSession(draft: LusStudySessionDraft): Promise<boolean> {
     try {
       if (formMode !== 'new' && formMode !== 'closed') {
         const updated = await updateLusStudySession(formMode, draft)
@@ -91,8 +91,10 @@ export function LusStudyTab({ patientId, patient }: Props) {
         setSessions((prev) => [created, ...prev])
       }
       setFormMode('closed')
+      return true
     } catch (err) {
       setError(describeError(err, 'Failed to save session — check your connection and try again'))
+      return false
     }
   }
 
@@ -201,7 +203,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
               defaultTargetWeightKg={sessions[0]?.targetWeightKg ?? patient.weight}
               previousPostHdWeightKg={sessions[0]?.postHdWeightKg}
               existing={formMode === 'new' ? null : sessions.find((s) => s.id === formMode) ?? null}
-              onSaved={(draft) => void handleSaveSession(draft)}
+              onSaved={(draft) => handleSaveSession(draft)}
               onCancel={() => setFormMode('closed')}
             />
             </div>

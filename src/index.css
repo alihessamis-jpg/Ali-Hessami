@@ -13335,3 +13335,58 @@ html.force-reduced-motion .sk { animation: none !important; }
   color: #9a3412;
   background: #fdeee4;
 }
+
+/* LUS thesis form — bedside step navigator and one-tap zone scoring */
+.lus-bedside-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px;
+  margin-bottom: 12px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+.lus-bedside-chip {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #d0d0d0;
+  background: #fff;
+  color: #111;
+  font-size: 14px;
+}
+.lus-bedside-chip--done {
+  background: #e8f5e9;
+  border-color: #66bb6a;
+  color: #1b5e20;
+}
+.lus-bedside-autosave {
+  font-size: 12px;
+  color: #666;
+  margin-inline-start: auto;
+}
+.lus-zone-buttons {
+  display: flex;
+  gap: 4px;
+}
+.lus-zone-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  background: #fff;
+  color: #111;
+  font-size: 18px;
+  font-weight: 600;
+  padding: 0;
+}
+.lus-zone-btn--on {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}

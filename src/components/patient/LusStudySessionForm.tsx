@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
 import {
   deriveLusSessionFields,
   suggestLusGuidedDecision,
@@ -47,7 +48,8 @@ interface Props {
   defaultTargetWeightKg?: number | null
   previousPostHdWeightKg?: number | null
   existing?: LusStudySessionWithPatient | null
-  onSaved: (draft: LusStudySessionDraft) => void
+  // Resolve to false when the server save failed (the on-device draft is kept).
+  onSaved: (draft: LusStudySessionDraft) => void | Promise<boolean | void>
   onCancel: () => void
 }
 
@@ -160,9 +162,34 @@ function toNum(v: string): number | null {
   return v === '' ? null : Number(v)
 }
 
-function zoneGrid(title: string, zones: LusZoneScores, onChange: (key: keyof LusZoneScores, value: number) => void) {
+function zoneGrid(
+  id: string,
+  title: string,
+  zones: LusZoneScores,
+  onChange: (key: keyof LusZoneScores, value: number) => void
+) {
+  // One tap per zone (0-3) instead of a dropdown — usable with gel on the
+  // gloves and the probe in the other hand.
+  const zoneButtons = (key: keyof LusZoneScores) => (
+    <div className="lus-zone-buttons" role="radiogroup" aria-label={String(key)}>
+      {ZONE_OPTIONS.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={zones[key] === o.value}
+          title={o.label}
+          className={zones[key] === o.value ? 'lus-zone-btn lus-zone-btn--on' : 'lus-zone-btn'}
+          onClick={() => onChange(key, o.value)}
+        >
+          {o.value}
+        </button>
+      ))}
+    </div>
+  )
   return (
-    <div className="dash-card">
+    <div className="dash-card" id={id}>
+
       <div className="dash-card-header">
         <h3 className="dash-card-title">{title}</h3>
       </div>
@@ -182,34 +209,17 @@ function zoneGrid(title: string, zones: LusZoneScores, onChange: (key: keyof Lus
               <tr key={n}>
                 <td>Zone {n}</td>
                 <td>
-                  <select value={zones[rKey] ?? ''} onChange={(e) => onChange(rKey, Number(e.target.value))}>
-                    <option value="" disabled>
-                      —
-                    </option>
-                    {ZONE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  {zoneButtons(rKey)}
                 </td>
                 <td>
-                  <select value={zones[lKey] ?? ''} onChange={(e) => onChange(lKey, Number(e.target.value))}>
-                    <option value="" disabled>
-                      —
-                    </option>
-                    {ZONE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  {zoneButtons(lKey)}
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      <p className="patient-meta">{ZONE_OPTIONS.map((o) => o.label).join(' · ')}</p>
     </div>
   )
 }
@@ -238,71 +248,77 @@ export function LusStudySessionForm({
   ]
     .filter(Boolean)
     .join(' · ')
-  const [sessionDate, setSessionDate] = useState(existing?.sessionDate ?? today())
-  const [heightCm, setHeightCm] = useState(String(existing?.heightCm ?? defaultHeightCm ?? ''))
-  const [preHdWeightKg, setPreHdWeightKg] = useState(String(existing?.preHdWeightKg ?? defaultWeightKg ?? ''))
-  const [targetWeightKg, setTargetWeightKg] = useState(String(existing?.targetWeightKg ?? defaultTargetWeightKg ?? ''))
-  const [preHdEdema, setPreHdEdema] = useState(!!existing?.preHdEdema)
-  const [preHdDyspnea, setPreHdDyspnea] = useState(!!existing?.preHdDyspnea)
-  const [preHdCrackles, setPreHdCrackles] = useState(!!existing?.preHdCrackles)
-  const [preLus, setPreLus] = useState<LusZoneScores>(existing?.preLus ?? { ...EMPTY_LUS_ZONES })
-  const [preIvcMaxMm, setPreIvcMaxMm] = useState(String(existing?.preIvcMaxMm ?? ''))
-  const [preIvcMinMm, setPreIvcMinMm] = useState(String(existing?.preIvcMinMm ?? ''))
-  const [preIvcRespVariationPct, setPreIvcRespVariationPct] = useState(String(existing?.preIvcRespVariationPct ?? ''))
-  const [preHdSbp, setPreHdSbp] = useState(String(existing?.preHdSbp ?? ''))
-  const [preHdDbp, setPreHdDbp] = useState(String(existing?.preHdDbp ?? ''))
-  const [residualUrineOutputMl, setResidualUrineOutputMl] = useState(String(existing?.residualUrineOutputMl ?? ''))
+  const draftKey = lusDraftKey(patientId, existing?.id)
+  const [restored] = useState(() => loadLusDraft<Partial<LusStudySessionWithPatient>>(draftKey))
+  const init = (restored?.draft ?? existing) as Partial<LusStudySessionWithPatient> | null | undefined
+  const dirtyRef = useRef(false)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
 
-  const [showPostHd, setShowPostHd] = useState(!!existing?.postHdWeightKg)
-  const [dialysisDurationHours, setDialysisDurationHours] = useState(String(existing?.dialysisDurationHours ?? ''))
-  const [ufVolumeMl, setUfVolumeMl] = useState(String(existing?.ufVolumeMl ?? ''))
+  const [sessionDate, setSessionDate] = useState(init?.sessionDate ?? today())
+  const [heightCm, setHeightCm] = useState(String(init?.heightCm ?? defaultHeightCm ?? ''))
+  const [preHdWeightKg, setPreHdWeightKg] = useState(String(init?.preHdWeightKg ?? defaultWeightKg ?? ''))
+  const [targetWeightKg, setTargetWeightKg] = useState(String(init?.targetWeightKg ?? defaultTargetWeightKg ?? ''))
+  const [preHdEdema, setPreHdEdema] = useState(!!init?.preHdEdema)
+  const [preHdDyspnea, setPreHdDyspnea] = useState(!!init?.preHdDyspnea)
+  const [preHdCrackles, setPreHdCrackles] = useState(!!init?.preHdCrackles)
+  const [preLus, setPreLus] = useState<LusZoneScores>(init?.preLus ?? { ...EMPTY_LUS_ZONES })
+  const [preIvcMaxMm, setPreIvcMaxMm] = useState(String(init?.preIvcMaxMm ?? ''))
+  const [preIvcMinMm, setPreIvcMinMm] = useState(String(init?.preIvcMinMm ?? ''))
+  const [preIvcRespVariationPct, setPreIvcRespVariationPct] = useState(String(init?.preIvcRespVariationPct ?? ''))
+  const [preHdSbp, setPreHdSbp] = useState(String(init?.preHdSbp ?? ''))
+  const [preHdDbp, setPreHdDbp] = useState(String(init?.preHdDbp ?? ''))
+  const [residualUrineOutputMl, setResidualUrineOutputMl] = useState(String(init?.residualUrineOutputMl ?? ''))
+
+  const [showPostHd, setShowPostHd] = useState(!!init?.postHdWeightKg)
+  const [dialysisDurationHours, setDialysisDurationHours] = useState(String(init?.dialysisDurationHours ?? ''))
+  const [ufVolumeMl, setUfVolumeMl] = useState(String(init?.ufVolumeMl ?? ''))
   const [previousPostHdWeightKgInput, setPreviousPostHdWeightKgInput] = useState(
-    String(existing?.previousPostHdWeightKg ?? previousPostHdWeightKg ?? '')
+    String(init?.previousPostHdWeightKg ?? previousPostHdWeightKg ?? '')
   )
-  const [intradialyticHypotension, setIntradialyticHypotension] = useState(!!existing?.intradialyticHypotension)
-  const [intradialyticMuscleCramp, setIntradialyticMuscleCramp] = useState(!!existing?.intradialyticMuscleCramp)
-  const [salineBolusRequired, setSalineBolusRequired] = useState(!!existing?.salineBolusRequired)
-  const [ufInterruption, setUfInterruption] = useState(!!existing?.ufInterruption)
-  const [earlyTermination, setEarlyTermination] = useState(!!existing?.earlyTermination)
+  const [intradialyticHypotension, setIntradialyticHypotension] = useState(!!init?.intradialyticHypotension)
+  const [intradialyticMuscleCramp, setIntradialyticMuscleCramp] = useState(!!init?.intradialyticMuscleCramp)
+  const [salineBolusRequired, setSalineBolusRequired] = useState(!!init?.salineBolusRequired)
+  const [ufInterruption, setUfInterruption] = useState(!!init?.ufInterruption)
+  const [earlyTermination, setEarlyTermination] = useState(!!init?.earlyTermination)
 
-  const [postHdWeightKg, setPostHdWeightKg] = useState(String(existing?.postHdWeightKg ?? ''))
-  const [postLus, setPostLus] = useState<LusZoneScores>(existing?.postLus ?? { ...EMPTY_LUS_ZONES })
-  const [postIvcMaxMm, setPostIvcMaxMm] = useState(String(existing?.postIvcMaxMm ?? ''))
-  const [postIvcMinMm, setPostIvcMinMm] = useState(String(existing?.postIvcMinMm ?? ''))
-  const [postIvcRespVariationPct, setPostIvcRespVariationPct] = useState(String(existing?.postIvcRespVariationPct ?? ''))
-  const [postHdSbp, setPostHdSbp] = useState(String(existing?.postHdSbp ?? ''))
-  const [postHdDbp, setPostHdDbp] = useState(String(existing?.postHdDbp ?? ''))
-  const [postHdEdema, setPostHdEdema] = useState(!!existing?.postHdEdema)
-  const [postHdDyspnea, setPostHdDyspnea] = useState(!!existing?.postHdDyspnea)
-  const [postHdCrackles, setPostHdCrackles] = useState(!!existing?.postHdCrackles)
+  const [postHdWeightKg, setPostHdWeightKg] = useState(String(init?.postHdWeightKg ?? ''))
+  const [postLus, setPostLus] = useState<LusZoneScores>(init?.postLus ?? { ...EMPTY_LUS_ZONES })
+  const [postIvcMaxMm, setPostIvcMaxMm] = useState(String(init?.postIvcMaxMm ?? ''))
+  const [postIvcMinMm, setPostIvcMinMm] = useState(String(init?.postIvcMinMm ?? ''))
+  const [postIvcRespVariationPct, setPostIvcRespVariationPct] = useState(String(init?.postIvcRespVariationPct ?? ''))
+  const [postHdSbp, setPostHdSbp] = useState(String(init?.postHdSbp ?? ''))
+  const [postHdDbp, setPostHdDbp] = useState(String(init?.postHdDbp ?? ''))
+  const [postHdEdema, setPostHdEdema] = useState(!!init?.postHdEdema)
+  const [postHdDyspnea, setPostHdDyspnea] = useState(!!init?.postHdDyspnea)
+  const [postHdCrackles, setPostHdCrackles] = useState(!!init?.postHdCrackles)
   const [investigatorVolumeAssessment, setInvestigatorVolumeAssessment] = useState<InvestigatorVolumeAssessment | ''>(
-    existing?.investigatorVolumeAssessment ?? ''
+    init?.investigatorVolumeAssessment ?? ''
   )
 
-  const [dryWeightReassessmentNeeded, setDryWeightReassessmentNeeded] = useState(!!existing?.dryWeightReassessmentNeeded)
-  const [lusGuidedDecision, setLusGuidedDecision] = useState<LusGuidedDecision | ''>(existing?.lusGuidedDecision ?? '')
-  const [dryWeightAdjustmentKg, setDryWeightAdjustmentKg] = useState(String(existing?.dryWeightAdjustmentKg ?? ''))
-  const [adjustmentReason, setAdjustmentReason] = useState<string[]>(existing?.adjustmentReason ?? [])
-  const [safetyCheck, setSafetyCheck] = useState<SafetyCheck | ''>(existing?.safetyCheck ?? '')
+  const [dryWeightReassessmentNeeded, setDryWeightReassessmentNeeded] = useState(!!init?.dryWeightReassessmentNeeded)
+  const [lusGuidedDecision, setLusGuidedDecision] = useState<LusGuidedDecision | ''>(init?.lusGuidedDecision ?? '')
+  const [dryWeightAdjustmentKg, setDryWeightAdjustmentKg] = useState(String(init?.dryWeightAdjustmentKg ?? ''))
+  const [adjustmentReason, setAdjustmentReason] = useState<string[]>(init?.adjustmentReason ?? [])
+  const [safetyCheck, setSafetyCheck] = useState<SafetyCheck | ''>(init?.safetyCheck ?? '')
   const [physicianConfirmation, setPhysicianConfirmation] = useState<PhysicianConfirmation | ''>(
-    existing?.physicianConfirmation ?? ''
+    init?.physicianConfirmation ?? ''
   )
-  const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [notes, setNotes] = useState(init?.notes ?? '')
 
   const [extra, setExtra] = useState<Record<ExtraTextKey, string>>(() => {
-    const src = (existing ?? {}) as Record<string, unknown>
-    const init = {} as Record<ExtraTextKey, string>
-    for (const k of EXTRA_TEXT_KEYS) init[k] = src[k] == null ? '' : String(src[k])
-    return init
+    const src = (init ?? {}) as Record<string, unknown>
+    const out = {} as Record<ExtraTextKey, string>
+    for (const k of EXTRA_TEXT_KEYS) out[k] = src[k] == null ? '' : String(src[k])
+    return out
   })
   const [flags, setFlags] = useState<Record<ExtraBoolKey, boolean>>(() => {
-    const src = (existing ?? {}) as Record<string, unknown>
-    const init = {} as Record<ExtraBoolKey, boolean>
-    for (const k of EXTRA_BOOL_KEYS) init[k] = !!src[k]
-    return init
+    const src = (init ?? {}) as Record<string, unknown>
+    const out = {} as Record<ExtraBoolKey, boolean>
+    for (const k of EXTRA_BOOL_KEYS) out[k] = !!src[k]
+    return out
   })
-  const [intradialyticSymptoms, setIntradialyticSymptoms] = useState<string[]>(existing?.intradialyticSymptoms ?? [])
-  const [cointerventions, setCointerventions] = useState<string[]>(existing?.cointerventions ?? [])
+  const [intradialyticSymptoms, setIntradialyticSymptoms] = useState<string[]>(init?.intradialyticSymptoms ?? [])
+  const [cointerventions, setCointerventions] = useState<string[]>(init?.cointerventions ?? [])
   const setX = (k: ExtraTextKey, v: string) => setExtra((prev) => ({ ...prev, [k]: v }))
   const setF = (k: ExtraBoolKey, v: boolean) => setFlags((prev) => ({ ...prev, [k]: v }))
   const xNum = (k: ExtraTextKey) => toNum(extra[k])
@@ -487,9 +503,8 @@ export function LusStudySessionForm({
     setAdjustmentReason((prev) => (prev.includes(reason) ? prev.filter((r) => r !== reason) : [...prev, reason]))
   }
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    const draft: LusStudySessionDraft = {
+  function buildDraft(): LusStudySessionDraft {
+    return {
       patientId,
       sessionDate,
       heightCm: toNum(heightCm),
@@ -579,12 +594,100 @@ export function LusStudySessionForm({
       newTargetWeightKg: derivedExtra.newTarget,
       bpGatePassed: derivedExtra.bpGate,
     }
-    onSaved(draft)
   }
 
+  // Autosave everything typed to this device (debounced) once the form has
+  // been touched, so a Wi-Fi drop or a closed tab at the bedside loses nothing.
+  useEffect(() => {
+    if (!dirtyRef.current) return
+    const t = window.setTimeout(() => saveLusDraft(draftKey, buildDraft()), 500)
+    return () => window.clearTimeout(t)
+  })
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    const draft = buildDraft()
+    saveLusDraft(draftKey, draft)
+    setSaveState('saving')
+    const ok = await onSaved(draft)
+    if (ok === false) {
+      setSaveState('failed')
+      return
+    }
+    clearLusDraft(draftKey)
+    dirtyRef.current = false
+    setSaveState('idle')
+  }
+
+  function discardDraft() {
+    clearLusDraft(draftKey)
+    dirtyRef.current = false
+    onCancel()
+  }
+
+  function markDirty() {
+    dirtyRef.current = true
+  }
+
+  const steps: { id: string; label: string; done: boolean }[] = [
+    { id: 'lus-sec-protocol', label: '۰ روز مطالعه', done: !!extra.studyDay },
+    { id: 'lus-sec-pre', label: '۱ وزن قبل', done: toNum(preHdWeightKg) != null && toNum(targetWeightKg) != null },
+    { id: 'lus-sec-prelus', label: '۲ LUS قبل', done: computed.preLusTotal != null },
+    { id: 'lus-sec-preivc', label: '۳ IVC و BP قبل', done: toNum(preIvcMaxMm) != null && toNum(preHdSbp) != null },
+    { id: 'lus-sec-hd', label: '۴ حین دیالیز', done: toNum(dialysisDurationHours) != null && toNum(ufVolumeMl) != null },
+    { id: 'lus-sec-post', label: '۵ وزن بعد', done: showPostHd && toNum(postHdWeightKg) != null },
+    { id: 'lus-sec-postlus', label: '۶ LUS بعد', done: showPostHd && computed.postLusTotal != null },
+    { id: 'lus-sec-postivc', label: '۷ IVC و BP بعد', done: showPostHd && toNum(postIvcMaxMm) != null && toNum(postHdSbp) != null },
+    {
+      id: 'lus-sec-decision',
+      label: '۸ تصمیم وزن خشک',
+      done: showPostHd && (studyGroup === 'group2_lus_guided' ? !!lusGuidedDecision : !!extra.dwDecidedBy),
+    },
+  ]
+
+  function jumpTo(id: string) {
+    if ((id.startsWith('lus-sec-post') || id === 'lus-sec-decision') && !showPostHd) setShowPostHd(true)
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+
+
   return (
-    <form className="soap-form" onSubmit={handleSubmit}>
-      <div className="dash-card">
+    <form
+      className="soap-form"
+      onSubmit={handleSubmit}
+      onInputCapture={markDirty}
+      onChangeCapture={markDirty}
+      onClickCapture={(e) => {
+        if ((e.target as HTMLElement).closest('button[type="button"]')) markDirty()
+      }}
+    >
+      {restored && (
+        <div className="aki-banner aki-banner--warning" dir="rtl">
+          <strong>پیش‌نویس ذخیره‌شده روی همین دستگاه بازیابی شد</strong>
+          <span className="patient-meta">
+            آخرین تغییر: {new Date(restored.savedAt).toLocaleString('fa-IR')} — ادامه بده و در پایان Save بزن.
+          </span>
+          <button type="button" className="button-secondary" onClick={discardDraft}>
+            حذف پیش‌نویس و بستن فرم
+          </button>
+        </div>
+      )}
+      <nav className="lus-bedside-nav" dir="rtl" aria-label="مراحل فرم بالین بیمار">
+        {steps.map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            className={st.done ? 'lus-bedside-chip lus-bedside-chip--done' : 'lus-bedside-chip'}
+            onClick={() => jumpTo(st.id)}
+          >
+            {st.done ? '✓ ' : ''}
+            {st.label}
+          </button>
+        ))}
+        <span className="lus-bedside-autosave">ذخیره خودکار روی دستگاه فعال است</span>
+      </nav>
+
+      <div className="dash-card" id="lus-sec-protocol">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Protocol time point &amp; LUS operator</h3>
         </div>
@@ -658,7 +761,7 @@ export function LusStudySessionForm({
         </div>
       </div>
 
-      <div className="dash-card">
+      <div className="dash-card" id="lus-sec-pre">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Session &amp; Pre-HD assessment</h3>
         </div>
@@ -709,11 +812,11 @@ export function LusStudySessionForm({
         </div>
       </div>
 
-      {zoneGrid(`Pre-HD lung ultrasound (total: ${computed.preLusTotal ?? '—'} / 36)`, preLus, (key, value) =>
+      {zoneGrid('lus-sec-prelus', `Pre-HD lung ultrasound (total: ${computed.preLusTotal ?? '—'} / 36)`, preLus, (key, value) =>
         setPreLus((prev) => ({ ...prev, [key]: value }))
       )}
 
-      <div className="dash-card">
+      <div className="dash-card" id="lus-sec-preivc">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Pre-HD IVC &amp; BP</h3>
         </div>
@@ -770,7 +873,7 @@ export function LusStudySessionForm({
         )}
       </div>
 
-      <div className="dash-card">
+      <div className="dash-card" id="lus-sec-hd">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Dialysis session data</h3>
         </div>
@@ -886,11 +989,13 @@ export function LusStudySessionForm({
           <button type="button" onClick={() => setShowPostHd(true)}>
             Add post-HD assessment
           </button>
-          <button type="submit">Save pre-HD only (complete later)</button>
+          <button type="submit" disabled={saveState === 'saving'}>
+            Save pre-HD only (complete later)
+          </button>
         </div>
       ) : (
         <>
-          <div className="dash-card">
+          <div className="dash-card" id="lus-sec-post">
             <div className="dash-card-header">
               <h3 className="dash-card-title">Post-HD assessment</h3>
             </div>
@@ -910,14 +1015,14 @@ export function LusStudySessionForm({
             </div>
           </div>
 
-          {zoneGrid(`Post-HD lung ultrasound (total: ${computed.postLusTotal ?? '—'} / 36)`, postLus, (key, value) =>
+          {zoneGrid('lus-sec-postlus', `Post-HD lung ultrasound (total: ${computed.postLusTotal ?? '—'} / 36)`, postLus, (key, value) =>
             setPostLus((prev) => ({ ...prev, [key]: value }))
           )}
           <p className="patient-meta" style={{ marginTop: -8 }}>
             LUS change: {computed.lusChange != null ? `${computed.lusChange} points (${computed.lusChangePct?.toFixed(0)}%)` : '—'}
           </p>
 
-          <div className="dash-card">
+          <div className="dash-card" id="lus-sec-postivc">
             <div className="dash-card-header">
               <h3 className="dash-card-title">Post-HD IVC &amp; BP</h3>
             </div>
@@ -997,7 +1102,7 @@ export function LusStudySessionForm({
           </div>
 
           {studyGroup === 'group2_lus_guided' && (
-            <div className="dash-card">
+            <div className="dash-card" id="lus-sec-decision">
               <div className="dash-card-header">
                 <h3 className="dash-card-title">LUS-guided dry weight adjustment</h3>
               </div>
@@ -1086,7 +1191,7 @@ export function LusStudySessionForm({
           )}
 
           {studyGroup === 'group1_standard' && (
-            <div className="dash-card">
+            <div className="dash-card" id="lus-sec-decision">
               <div className="dash-card-header">
                 <h3 className="dash-card-title">Dry weight change by treating physician (standard care)</h3>
               </div>
@@ -1144,8 +1249,15 @@ export function LusStudySessionForm({
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
 
+      {saveState === 'failed' && (
+        <p className="form-error" dir="rtl">
+          ذخیره روی سرور انجام نشد (احتمالاً اینترنت قطع است). اطلاعات روی همین دستگاه محفوظ است — وقتی وصل شدی دوباره Save بزن.
+        </p>
+      )}
       <div className="form-actions">
-        <button type="submit">{showPostHd ? 'Save complete session' : 'Save'}</button>
+        <button type="submit" disabled={saveState === 'saving'}>
+          {saveState === 'saving' ? 'Saving…' : showPostHd ? 'Save complete session' : 'Save'}
+        </button>
         <button type="button" className="button-secondary" onClick={onCancel}>
           Cancel
         </button>
