@@ -443,7 +443,7 @@ export function ThesisFormPage() {
     }
   }
 
-  async function handleSaveSession(draft: LusStudySessionDraft) {
+  async function handleSaveSession(draft: LusStudySessionDraft): Promise<boolean> {
     try {
       if (formMode !== 'new' && formMode !== 'closed') {
         const updated = await updateLusStudySession(formMode, draft)
@@ -453,8 +453,10 @@ export function ThesisFormPage() {
         setSessions((prev) => [created, ...prev])
       }
       setFormMode('closed')
+      return true
     } catch (err) {
       setError(describeError(err, 'Failed to save session — check your connection and try again'))
+      return false
     }
   }
 
@@ -884,7 +886,7 @@ export function ThesisFormPage() {
                       defaultTargetWeightKg={logPatientSessions[0]?.targetWeightKg ?? logPatient.weight}
                       previousPostHdWeightKg={logPatientSessions[0]?.postHdWeightKg}
                       existing={formMode === 'new' ? null : logPatientSessions.find((s) => s.id === formMode) ?? null}
-                      onSaved={(draft) => void handleSaveSession(draft)}
+                      onSaved={(draft) => handleSaveSession(draft)}
                       onCancel={() => setFormMode('closed')}
                     />
                   ))}
