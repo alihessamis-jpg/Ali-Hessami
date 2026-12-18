@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { getDrugReference } from '../../lib/api/drugReference'
 import { computeDoses, egfrRowMatches, round, type Dialysis, type DoseResult } from '../../lib/doseCalc'
 import type { DrugRefEntry, RenalAdjustment } from '../../types/domain'
+import { isHarrietLane } from '../../lib/drugSource'
 
 export interface PatientDoseContext {
   weightKg: number | null
@@ -282,10 +283,14 @@ export function DrugMonograph({ entry, ctx }: { entry: DrugRefEntry; ctx: Patien
       {current === 'meningitis' && <LineList lines={men} ctx={ctx} empty="No meningitis/CNS dosing listed." />}
       {current === 'renal' && (
         <>
-          {renal.length > 0 ? <RenalTables entries={renal} ctx={ctx} /> : <span className="np-small">Not listed in Harriet Lane Tables 31.1/31.2.</span>}
+          {renal.length > 0 ? (
+            <RenalTables entries={renal} ctx={ctx} />
+          ) : isHarrietLane(e) ? (
+            <span className="np-small">Not listed in Harriet Lane Tables 31.1/31.2.</span>
+          ) : null}
           {e.renalNotes && (
             <div className="ref-md">
-              <b>From the monograph remarks:</b>
+              <b>{isHarrietLane(e) ? 'From the monograph remarks:' : 'Kidney impairment and dialysis (from the source):'}</b>
               <LineList lines={parseTaggedLines(e.renalNotes)} ctx={ctx} empty="" />
             </div>
           )}
@@ -294,7 +299,9 @@ export function DrugMonograph({ entry, ctx }: { entry: DrugRefEntry; ctx: Patien
       {current === 'interactions' && (
         <div className="ref-md">
           <LineList lines={parseTaggedLines(e.interactions)} ctx={ctx} empty="" />
-          <span className="np-small">CYP450 substrates/inhibitors/inducers: Library → The Harriet Lane Handbook → Ch. 30, Table 30.1.</span>
+          {isHarrietLane(e) && (
+            <span className="np-small">CYP450 substrates/inhibitors/inducers: Library → The Harriet Lane Handbook → Ch. 30, Table 30.1.</span>
+          )}
         </div>
       )}
       {current === 'supplied' && <p className="ref-pre">{e.howSupplied}</p>}
