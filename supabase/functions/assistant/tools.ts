@@ -166,6 +166,8 @@ interface DrugRow {
 interface FormularyRow {
   id: string
   medication: string
+  source: string | null
+  source_chapter: string | null
   source_pages: string | null
   drug_class: string | null
   excerpt: string | null
@@ -390,9 +392,7 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolCtx): Pr
       return {
         results: data.map((r: DrugRow) => {
           const text = drugText(r, section)
-          const label = r.source_key
-            ? `Harriet Lane Handbook 23e · ${r.medication} · ${r.source_chapter ?? 'Ch. 30'} · ${r.source_pages ?? ''}`
-            : `جدول دارویی Nephron · ${r.medication}`
+          const label = drugSourceLabel(r)
           const id = reg.add({ key: `drug|${r.id}|${section}`, kind: 'drug', label, heading: r.drug_class ?? r.indication ?? '', chapterId: null, anchor: null, text })
           return { id, source: label, text }
         }),
@@ -409,7 +409,7 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolCtx): Pr
       return {
         results: data.map((r: FormularyRow) => {
           const text = String(r.excerpt ?? '').replace(/\{p\.(\d+)\}/g, '[p.$1]')
-          const label = `Harriet Lane Handbook 23e · ${r.medication} · ${r.source_pages ?? ''}`
+          const label = drugSourceLabel(r)
           const id = reg.add({ key: `form|${r.id}|${terms.join(' ')}`, kind: 'drug', label, heading: r.drug_class ?? '', chapterId: null, anchor: null, text })
           return { id, medication: r.medication, source: label, all_terms_matched: r.matched_all, excerpt: text }
         }),
@@ -418,6 +418,18 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolCtx): Pr
     default:
       return { error: `unknown tool ${name}` }
   }
+}
+
+/**
+ * Citation label for a drug_reference row: Harriet Lane rows (source_key
+ * 'hl23:…') keep their book label; rows from another source the clinician
+ * added (e.g. an UpToDate monograph, 'utd:…') are labelled with that source.
+ */
+function drugSourceLabel(r: { medication: string; source_key?: string | null; source?: string | null; source_chapter?: string | null; source_pages?: string | null }): string {
+  if (r.source_key?.startsWith('hl23:') || (!r.source_key && r.source?.includes('Harriet Lane')))
+    return `Harriet Lane Handbook 23e · ${r.medication} · ${r.source_chapter ?? 'Ch. 30'} · ${r.source_pages ?? ''}`
+  if (r.source) return `${r.source} · ${r.source_pages ?? ''}`.trim()
+  return `جدول دارویی Nephron · ${r.medication}`
 }
 
 // A drug_reference row as citable text. Page markers {p.N} become [p.N] so the
@@ -445,9 +457,9 @@ function drugText(r: DrugRow, section: string): string {
   else if (section === 'interactions') out.push('INTERACTIONS:\n' + (r.interactions ?? 'none listed in remarks'))
   else if (section !== 'renal' && mono) out.push('MONOGRAPH:\n' + mono.slice(0, section === 'dosing' ? 6000 : 9000) + (mono.length > 9000 ? '\n[…truncated]' : ''))
   if (section === 'all' || section === 'renal' || section === 'dosing') {
-    if (r.adjusted_dose && r.source_key) out.push('KIDNEY FAILURE (Harriet Lane Ch. 31):\n' + r.adjusted_dose)
+    if (r.adjusted_dose && r.source_key?.startsWith('hl23:')) out.push('KIDNEY FAILURE (Harriet Lane Ch. 31):\n' + r.adjusted_dose)
     else if (r.adjusted_dose) out.push(`adjusted_dose: ${r.adjusted_dose}`)
-    if (section === 'renal' && r.renal_notes) out.push('Renal remarks in monograph:\n' + r.renal_notes)
+    if ((section === 'renal' || !r.source_key?.startsWith('hl23:')) && r.renal_notes) out.push('Renal remarks in monograph:\n' + r.renal_notes)
   }
   if (r.notes && !r.source_key) out.push(`notes: ${r.notes}`)
   return out.join('\n')

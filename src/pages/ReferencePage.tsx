@@ -35,6 +35,7 @@ import type { DialysisRefEntry, DrugRefEntry, Patient, ReferenceAttachment } fro
 import { HeroScene } from '../components/hero/HeroScene'
 import { MarkdownSection } from '../components/MarkdownSection'
 import { NephronLoader } from '../components/NephronLoader'
+import { drugSourceShort } from '../lib/drugSource'
 
 function isImagePath(path: string): boolean {
   return /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(path)
@@ -305,7 +306,7 @@ export function ReferencePage() {
         return true
     }
   })
-  const bookCount = drugs.filter((d) => d.sourceKey).length
+  const bookCount = drugs.filter((d) => d.sourceKey?.startsWith('hl23:')).length
   const filteredDialysis = dialysis.filter((d) => d.medication.toLowerCase().includes(search.toLowerCase()))
   const unlinkedTabAttachments = attachments[tab].filter((a) => !a.entryId)
 
@@ -354,7 +355,7 @@ export function ReferencePage() {
             {fields[0][1] && <span className="np-small">{fields[0][1]}</span>}
             {tab === 'drug' && (d as DrugRefEntry).sourceKey && (
               <span className="ref-badges">
-                <span className="ref-badge">Harriet Lane 23e · {(d as DrugRefEntry).sourcePages}</span>
+                <span className="ref-badge">{drugSourceShort(d as DrugRefEntry)}</span>
                 {(d as DrugRefEntry).renalAdjustment?.length ? <span className="ref-badge renal">Ch.31 renal</span> : null}
                 {(d as DrugRefEntry).neonatalDose ? <span className="ref-badge neo">Neonate</span> : null}
                 {profileFor((d as DrugRefEntry).sourceKey) ? <span className="ref-badge dp-badge">دارویاب</span> : null}
