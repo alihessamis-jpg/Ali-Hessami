@@ -30,3 +30,26 @@ export function startAppUpdates(): void {
     },
   })
 }
+
+// Manual escape hatch when an installed iPhone/iPad app is stuck on an old
+// build: drop the service worker and its caches, then reload from the network.
+// Only the app shell is cached there -- patient data and offline drafts live in
+// IndexedDB / localStorage and are not touched.
+export async function forceAppUpdate(): Promise<void> {
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? []
+    await Promise.all(regs.map((r) => r.unregister()))
+    if ('caches' in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.filter((k) => k.startsWith('workbox-precache')).map((k) => caches.delete(k)))
+    }
+  } catch {
+    /* ignore -- reload anyway */
+  }
+  window.location.reload()
+}
+
+export function buildLabel(): string {
+  const d = new Date(__BUILD_TIME__)
+  return `${__BUILD_ID__} · ${Number.isNaN(d.getTime()) ? '' : d.toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })}`
+}

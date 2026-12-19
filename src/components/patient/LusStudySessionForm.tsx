@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { buildLabel, forceAppUpdate } from '../../lib/appUpdate'
 import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
 import {
   deriveLusSessionFields,
@@ -193,32 +194,30 @@ function zoneGrid(
       <div className="dash-card-header">
         <h3 className="dash-card-title">{title}</h3>
       </div>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Zone</th>
-            <th>Right lung</th>
-            <th>Left lung</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ZONE_ROWS.map((n) => {
-            const rKey = `r${n}` as keyof LusZoneScores
-            const lKey = `l${n}` as keyof LusZoneScores
-            return (
-              <tr key={n}>
-                <td>Zone {n}</td>
-                <td>
-                  {zoneButtons(rKey)}
-                </td>
-                <td>
-                  {zoneButtons(lKey)}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <div className="lus-lungs">
+        {(['r', 'l'] as const).map((side) => {
+          const keys = ZONE_ROWS.map((n) => `${side}${n}` as keyof LusZoneScores)
+          const missing = keys.filter((k) => zones[k] == null)
+          return (
+            <div key={side} className="lus-lung">
+              <div className="lus-lung-head">
+                <strong>{side === 'r' ? 'Right lung' : 'Left lung'}</strong>
+                {missing.length > 0 && missing.length < keys.length && (
+                  <button type="button" className="lus-fill-zero" onClick={() => missing.forEach((k) => onChange(k, 0))}>
+                    Rest = 0
+                  </button>
+                )}
+              </div>
+              {keys.map((k, i) => (
+                <div key={k} className="lus-zone-row">
+                  <span className="lus-zone-label">{`${side.toUpperCase()}${i + 1}`}</span>
+                  {zoneButtons(k)}
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
       <p className="patient-meta">{ZONE_OPTIONS.map((o) => o.label).join(' · ')}</p>
     </div>
   )
@@ -325,7 +324,7 @@ export function LusStudySessionForm({
   const numField = (k: ExtraTextKey, label: string) => (
     <label>
       {label}
-      <input type="number" step="any" value={extra[k]} onChange={(e) => setX(k, e.target.value)} />
+      <input type="number" inputMode="decimal" step="any" value={extra[k]} onChange={(e) => setX(k, e.target.value)} />
     </label>
   )
   const boolField = (k: ExtraBoolKey, label: string) => (
@@ -653,7 +652,7 @@ export function LusStudySessionForm({
 
   return (
     <form
-      className="soap-form"
+      className="soap-form lus-form"
       onSubmit={handleSubmit}
       onInputCapture={markDirty}
       onChangeCapture={markDirty}
@@ -684,7 +683,12 @@ export function LusStudySessionForm({
             {st.label}
           </button>
         ))}
-        <span className="lus-bedside-autosave">ذخیره خودکار روی دستگاه فعال است</span>
+        <span className="lus-bedside-autosave">
+          ذخیره خودکار روی دستگاه فعال است · نسخه {buildLabel()}{' '}
+          <button type="button" className="lus-fill-zero" onClick={() => void forceAppUpdate()}>
+            به‌روزرسانی اپ
+          </button>
+        </span>
       </nav>
 
       <div className="dash-card" id="lus-sec-protocol">
@@ -773,15 +777,15 @@ export function LusStudySessionForm({
           </label>
           <label>
             Height (cm)
-            <input type="number" step="any" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} required />
+            <input type="number" inputMode="decimal" step="any" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} required />
           </label>
           <label>
             Pre-HD weight (kg)
-            <input type="number" step="any" value={preHdWeightKg} onChange={(e) => setPreHdWeightKg(e.target.value)} required />
+            <input type="number" inputMode="decimal" step="any" value={preHdWeightKg} onChange={(e) => setPreHdWeightKg(e.target.value)} required />
           </label>
           <label>
             Target / dry weight (kg)
-            <input type="number" step="any" value={targetWeightKg} onChange={(e) => setTargetWeightKg(e.target.value)} required />
+            <input type="number" inputMode="decimal" step="any" value={targetWeightKg} onChange={(e) => setTargetWeightKg(e.target.value)} required />
           </label>
         </div>
         <p className="patient-meta">
@@ -823,27 +827,27 @@ export function LusStudySessionForm({
         <div className="field-grid">
           <label>
             IVC max diameter (mm)
-            <input type="number" step="any" value={preIvcMaxMm} onChange={(e) => setPreIvcMaxMm(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={preIvcMaxMm} onChange={(e) => setPreIvcMaxMm(e.target.value)} />
           </label>
           <label>
             IVC min diameter (mm)
-            <input type="number" step="any" value={preIvcMinMm} onChange={(e) => setPreIvcMinMm(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={preIvcMinMm} onChange={(e) => setPreIvcMinMm(e.target.value)} />
           </label>
           <label>
             IVC respiratory variation (%)
-            <input type="number" step="any" value={preIvcRespVariationPct} onChange={(e) => setPreIvcRespVariationPct(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={preIvcRespVariationPct} onChange={(e) => setPreIvcRespVariationPct(e.target.value)} />
           </label>
           <label>
             Systolic BP (mmHg)
-            <input type="number" step="any" value={preHdSbp} onChange={(e) => setPreHdSbp(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={preHdSbp} onChange={(e) => setPreHdSbp(e.target.value)} />
           </label>
           <label>
             Diastolic BP (mmHg)
-            <input type="number" step="any" value={preHdDbp} onChange={(e) => setPreHdDbp(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={preHdDbp} onChange={(e) => setPreHdDbp(e.target.value)} />
           </label>
           <label>
             Residual urine output (mL/day)
-            <input type="number" step="any" value={residualUrineOutputMl} onChange={(e) => setResidualUrineOutputMl(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={residualUrineOutputMl} onChange={(e) => setResidualUrineOutputMl(e.target.value)} />
           </label>
         </div>
         <label>
@@ -880,11 +884,11 @@ export function LusStudySessionForm({
         <div className="field-grid">
           <label>
             Duration (hours)
-            <input type="number" step="any" value={dialysisDurationHours} onChange={(e) => setDialysisDurationHours(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={dialysisDurationHours} onChange={(e) => setDialysisDurationHours(e.target.value)} />
           </label>
           <label>
             UF volume (mL)
-            <input type="number" step="any" value={ufVolumeMl} onChange={(e) => setUfVolumeMl(e.target.value)} />
+            <input type="number" inputMode="decimal" step="any" value={ufVolumeMl} onChange={(e) => setUfVolumeMl(e.target.value)} />
           </label>
           {numField('plannedUfMl', 'Planned UF goal (mL)')}
           {numField('bloodFlowMlMin', 'Blood flow Qb (mL/min)')}
@@ -894,6 +898,7 @@ export function LusStudySessionForm({
             Previous post-HD weight (kg)
             <input
               type="number"
+              inputMode="decimal"
               step="any"
               value={previousPostHdWeightKgInput}
               onChange={(e) => setPreviousPostHdWeightKgInput(e.target.value)}
@@ -1001,7 +1006,7 @@ export function LusStudySessionForm({
             </div>
             <label>
               Post-HD weight (kg)
-              <input type="number" step="any" value={postHdWeightKg} onChange={(e) => setPostHdWeightKg(e.target.value)} required />
+              <input type="number" inputMode="decimal" step="any" value={postHdWeightKg} onChange={(e) => setPostHdWeightKg(e.target.value)} required />
             </label>
             <p className="patient-meta">
               Weight loss: {computed.weightLossKg != null ? `${computed.weightLossKg.toFixed(2)} kg (${computed.weightLossPct?.toFixed(1)}%)` : '—'} ·
@@ -1029,23 +1034,23 @@ export function LusStudySessionForm({
             <div className="field-grid">
               <label>
                 IVC max diameter (mm)
-                <input type="number" step="any" value={postIvcMaxMm} onChange={(e) => setPostIvcMaxMm(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={postIvcMaxMm} onChange={(e) => setPostIvcMaxMm(e.target.value)} />
               </label>
               <label>
                 IVC min diameter (mm)
-                <input type="number" step="any" value={postIvcMinMm} onChange={(e) => setPostIvcMinMm(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={postIvcMinMm} onChange={(e) => setPostIvcMinMm(e.target.value)} />
               </label>
               <label>
                 IVC respiratory variation (%)
-                <input type="number" step="any" value={postIvcRespVariationPct} onChange={(e) => setPostIvcRespVariationPct(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={postIvcRespVariationPct} onChange={(e) => setPostIvcRespVariationPct(e.target.value)} />
               </label>
               <label>
                 Systolic BP (mmHg)
-                <input type="number" step="any" value={postHdSbp} onChange={(e) => setPostHdSbp(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={postHdSbp} onChange={(e) => setPostHdSbp(e.target.value)} />
               </label>
               <label>
                 Diastolic BP (mmHg)
-                <input type="number" step="any" value={postHdDbp} onChange={(e) => setPostHdDbp(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={postHdDbp} onChange={(e) => setPostHdDbp(e.target.value)} />
               </label>
             </div>
             <p className="patient-meta">
@@ -1138,7 +1143,7 @@ export function LusStudySessionForm({
               </label>
               <label>
                 Dry weight adjustment (kg)
-                <input type="number" step="any" value={dryWeightAdjustmentKg} onChange={(e) => setDryWeightAdjustmentKg(e.target.value)} />
+                <input type="number" inputMode="decimal" step="any" value={dryWeightAdjustmentKg} onChange={(e) => setDryWeightAdjustmentKg(e.target.value)} />
               </label>
               <label>Reason for dry weight adjustment</label>
               <div className="field-grid">
@@ -1207,7 +1212,7 @@ export function LusStudySessionForm({
                 </label>
                 <label>
                   Change (kg)
-                  <input type="number" step="any" value={dryWeightAdjustmentKg} onChange={(e) => setDryWeightAdjustmentKg(e.target.value)} />
+                  <input type="number" inputMode="decimal" step="any" value={dryWeightAdjustmentKg} onChange={(e) => setDryWeightAdjustmentKg(e.target.value)} />
                 </label>
               </div>
               <p className="patient-meta">
