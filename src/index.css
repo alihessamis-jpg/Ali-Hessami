@@ -13390,3 +13390,93 @@ html.force-reduced-motion .sk { animation: none !important; }
   color: #fff;
   border-color: #111;
 }
+
+/* LUS thesis form: the shared .soap-form wraps its column, which made every
+   card size itself at min-content height and then render wider than the
+   phone (blank space under each card, right edge cut off). */
+.lus-form {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.lus-form > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.lus-form .dash-card {
+  margin-bottom: 0;
+}
+/* inside the page card the form needs no second frame of its own */
+.np-card .lus-form {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+@media (max-width: 600px) {
+  .lus-form .dash-card {
+    padding: 14px 12px;
+  }
+  .lus-form .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lus-lungs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.lus-lung {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lus-lung-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+}
+.lus-fill-zero {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #ccc;
+  background: #fff;
+  font-size: 13px;
+}
+.lus-zone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lus-zone-label {
+  width: 30px;
+  font-weight: 600;
+  color: #52627a;
+}
+/* bedside navigator: one scrollable row so it never covers the form */
+.lus-bedside-nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.lus-bedside-nav::-webkit-scrollbar {
+  display: none;
+}
+.lus-bedside-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.lus-bedside-autosave {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.lus-fill-zero {
+  color: #111;
+}
+.lus-form [id^="lus-sec-"] {
+  scroll-margin-top: 76px;
+}
