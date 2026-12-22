@@ -2,9 +2,9 @@ import { Link } from 'react-router-dom'
 import { CalculatorIcon, ChecklistIcon, ReferenceIcon } from '../icons'
 
 const TOOLS = [
-  { to: '/calculators', label: 'Calculators', icon: CalculatorIcon },
+  { to: '/peds-kb', label: 'Peds KB', icon: CalculatorIcon },
   { to: '/checklists', label: 'Checklists', icon: ChecklistIcon },
-  { to: '/reference', label: 'Reference', icon: ReferenceIcon },
+  { to: '/peds-kb?tab=ref', label: 'Harriet Lane', icon: ReferenceIcon },
 ]
 
 export function QuickTools() {

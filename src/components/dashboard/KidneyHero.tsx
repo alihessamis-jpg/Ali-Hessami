@@ -13,7 +13,7 @@ const QUICK_LINKS = [
   { to: '/today', label: 'Today' },
   { to: '/patients', label: 'Patients' },
   { to: '/academy', label: 'Academy' },
-  { to: '/board-readiness', label: 'Board' },
+  { to: '/academy?tab=readiness', label: 'Board' },
   { to: '/research', label: 'Research' },
 ]
 
@@ -78,7 +78,7 @@ export function KidneyHero({ followUpCount, dueCount }: { followUpCount: number;
             +
           </span>
         </Link>
-        <Link className="kh-badge" to="/board-readiness">
+        <Link className="kh-badge" to="/academy?tab=readiness">
           <span className="kh-badge-ic" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
               <path d="M12 15L15 18L19 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

@@ -6,6 +6,8 @@ import { lengthOfStay } from '../../lib/dischargeSummary'
 import { localIsoDate } from '../../lib/dailyVerse'
 import { toShamsi } from '../../lib/shamsi'
 import { describeError } from '../../lib/debugError'
+import { addCaseLogEntry, listCaseLogDatesForPatient } from '../../lib/api/caseLog'
+import { CASE_LOG_CATEGORIES, guessCaseLogCategory } from '../../lib/caseLogPresets'
 import type { Admission, AdmissionOutcome, Patient } from '../../types/domain'
 
 const OUTCOME_LABEL: Record<AdmissionOutcome, string> = {
@@ -15,7 +17,50 @@ const OUTCOME_LABEL: Record<AdmissionOutcome, string> = {
   other: 'Other',
 }
 
-function StayRow({ a, onChanged, onDeleted }: { a: Admission; onChanged: (a: Admission) => void; onDeleted: (id: string) => void }) {
+function StayRow({
+  a,
+  fallbackDx,
+  logged,
+  onLogged,
+  onChanged,
+  onDeleted,
+}: {
+  a: Admission
+  fallbackDx: string | null
+  logged: boolean
+  onLogged: (date: string) => void
+  onChanged: (a: Admission) => void
+  onDeleted: (id: string) => void
+}) {
+  const [logOpen, setLogOpen] = useState(false)
+  const [logCategory, setLogCategory] = useState(() => guessCaseLogCategory(a.diagnosis ?? fallbackDx))
+  const [logBusy, setLogBusy] = useState(false)
+  const [logErr, setLogErr] = useState<string | null>(null)
+
+  async function logCase() {
+    if (!a.dischargedOn) return
+    setLogBusy(true)
+    setLogErr(null)
+    try {
+      await addCaseLogEntry({
+        patientId: a.patientId,
+        date: a.dischargedOn,
+        category: logCategory,
+        diagnosis: (a.diagnosis ?? fallbackDx ?? '').trim() || '—',
+        role: 'managed',
+        setting: 'Inpatient',
+        procedure: null,
+        notes: null,
+      })
+      onLogged(a.dischargedOn)
+      setLogOpen(false)
+    } catch (e) {
+      setLogErr(describeError(e))
+    } finally {
+      setLogBusy(false)
+    }
+  }
+
   const [editing, setEditing] = useState(false)
   const [discharged, setDischarged] = useState(a.dischargedOn ?? '')
   const [outcome, setOutcome] = useState<AdmissionOutcome | ''>(a.outcome ?? '')
@@ -68,6 +113,34 @@ function StayRow({ a, onChanged, onDeleted }: { a: Admission; onChanged: (a: Adm
           {a.diagnosis}
         </p>
       )}
+      {a.dischargedOn && !editing && (
+        <div className="adm-log fa" dir="rtl">
+          {logged ? (
+            <span className="np-small">✓ در Case Log ثبت شده</span>
+          ) : logOpen ? (
+            <>
+              <select value={logCategory} onChange={(e) => setLogCategory(e.target.value)} aria-label="Case log category" dir="ltr">
+                {CASE_LOG_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="np-btn sm" onClick={() => void logCase()} disabled={logBusy}>
+                {logBusy ? '…' : 'ثبت'}
+              </button>
+              <button type="button" className="np-btn ghost sm" onClick={() => setLogOpen(false)}>
+                انصراف
+              </button>
+            </>
+          ) : (
+            <button type="button" className="np-btn ghost sm" onClick={() => setLogOpen(true)}>
+              ＋ ثبت در Case Log
+            </button>
+          )}
+          {logErr && <p className="form-error">{logErr}</p>}
+        </div>
+      )}
       {editing && (
         <div className="adm-form">
           <label>
@@ -114,6 +187,7 @@ function StayRow({ a, onChanged, onDeleted }: { a: Admission; onChanged: (a: Adm
 export function AdmissionsCard({ patient }: { patient: Patient }) {
   const [stays, setStays] = useState<Admission[] | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
+  const [loggedDates, setLoggedDates] = useState<Set<string>>(new Set())
   const today = localIsoDate(new Date())
   const currentIso = patient.careStatus === 'inpatient' ? admissionIso(patient.doa) : null
 
@@ -122,6 +196,9 @@ export function AdmissionsCard({ patient }: { patient: Patient }) {
     listAdmissions(patient.id)
       .then((r) => alive && setStays(r))
       .catch((e) => alive && setError(describeError(e)))
+    listCaseLogDatesForPatient(patient.id)
+      .then((d) => alive && setLoggedDates(new Set(d)))
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -157,6 +234,9 @@ export function AdmissionsCard({ patient }: { patient: Patient }) {
           <StayRow
             key={a.id}
             a={a}
+            fallbackDx={patient.diagnosis ?? null}
+            logged={!!a.dischargedOn && loggedDates.has(a.dischargedOn)}
+            onLogged={(d) => setLoggedDates((prev) => new Set(prev).add(d))}
             onChanged={(n) => setStays((s) => (s ?? []).map((x) => (x.id === n.id ? n : x)))}
             onDeleted={(id) => setStays((s) => (s ?? []).filter((x) => x.id !== id))}
           />
