@@ -20,8 +20,8 @@ export function Layout({ children }: { children: ReactNode }) {
   if (!session) return <>{children}</>
 
   return (
-    <GlobalSearchProvider>
     <AssistantProvider>
+    <GlobalSearchProvider>
     <div className="app-shell">
       <header className="app-header">
         <Link to="/" className="brand">
@@ -70,7 +70,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <GlobalDictation />
       {location.pathname !== '/academy/review' && !location.pathname.endsWith('/history') && <MobileTabBar currentPath={location.pathname} />}
     </div>
-    </AssistantProvider>
     </GlobalSearchProvider>
+    </AssistantProvider>
   )
 }

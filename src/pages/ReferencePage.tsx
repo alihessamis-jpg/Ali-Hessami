@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addDialysisReference,
   deleteDialysisReference,
@@ -86,6 +86,17 @@ export function ReferencePage() {
   const [showForm, setShowForm] = useState(false)
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // /reference?drug=<id> (from search / the assistant): open that drug once the list is in
+  const [params] = useSearchParams()
+  const wantDrug = params.get('drug')
+  useEffect(() => {
+    if (!wantDrug) return
+    const d = drugs.find((x) => x.id === wantDrug)
+    if (!d) return
+    setTab('drug')
+    setSearch(d.medication)
+    setExpandedId(d.id)
+  }, [wantDrug, drugs])
 
   // --- patient context for dose calculation / renal row highlighting
   const [patients, setPatients] = useState<Patient[]>([])
