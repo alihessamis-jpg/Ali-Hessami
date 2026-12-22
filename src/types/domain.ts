@@ -1011,6 +1011,7 @@ export interface LusStudySession {
 
   // Confounders, contamination & blinded re-reading
   interdialyticIntervalHours?: number | null
+  hdStartTime?: string | null
   longInterdialyticInterval?: boolean | null
   currentRespInfection?: boolean | null
   fever?: boolean | null

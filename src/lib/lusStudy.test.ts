@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY_LUS_ZONES,
+  buildGroupTrendByStudyDay,
   bpGatePassed,
   intervalHoursBetween,
   isLongInterdialyticInterval,
@@ -102,5 +103,29 @@ describe('sumLusZones', () => {
     expect(sumLusZones(EMPTY_LUS_ZONES)).toBeNull()
     const all1 = Object.fromEntries(Object.keys(EMPTY_LUS_ZONES).map((k) => [k, 1])) as unknown as typeof EMPTY_LUS_ZONES
     expect(sumLusZones(all1)).toBe(12)
+  })
+})
+
+describe('buildGroupTrendByStudyDay', () => {
+  it('averages pre and post LUS per group at each protocol day', () => {
+    const groups = new Map([
+      ['a', 'group1_standard' as const],
+      ['b', 'group2_lus_guided' as const],
+      ['c', 'group2_lus_guided' as const],
+    ])
+    const pts = buildGroupTrendByStudyDay(
+      [
+        { patientId: 'a', studyDay: 1, preLusTotal: 10, postLusTotal: 6 },
+        { patientId: 'b', studyDay: 1, preLusTotal: 8, postLusTotal: 5 },
+        { patientId: 'c', studyDay: 1, preLusTotal: 9, postLusTotal: null },
+        { patientId: 'b', studyDay: 60, preLusTotal: 4, postLusTotal: 2 },
+        { patientId: 'x', studyDay: 1, preLusTotal: 30, postLusTotal: 30 },
+      ],
+      groups
+    )
+    expect(pts.map((p) => p.day)).toEqual([1, 15, 30, 45, 60])
+    expect(pts[0]).toEqual({ day: 1, g1Pre: 10, g1Post: 6, g1N: 1, g2Pre: 8.5, g2Post: 5, g2N: 1 })
+    expect(pts[4].g2Post).toBe(2)
+    expect(pts[1].g1Post).toBeNull()
   })
 })

@@ -470,3 +470,39 @@ export function primaryAnalysisExclusions(s: {
   if (s.studyDay != null && !(STUDY_DAYS as readonly number[]).includes(s.studyDay)) out.push('unscheduled_time_point')
   return out
 }
+
+// ---------------------------------------------------------------------------
+// Group comparison by protocol day (1/15/30/45/60) — the thesis outcome view.
+// ---------------------------------------------------------------------------
+
+export interface StudyDayTrendPoint {
+  day: number
+  g1Pre: number | null
+  g1Post: number | null
+  g1N: number
+  g2Pre: number | null
+  g2Post: number | null
+  g2N: number
+}
+
+export function buildGroupTrendByStudyDay(
+  sessions: { patientId: string; studyDay?: number | null; preLusTotal?: number | null; postLusTotal?: number | null }[],
+  groupByPatientId: Map<string, LusStudyGroup>
+): StudyDayTrendPoint[] {
+  const avg = (v: number[]) => (v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null)
+  return STUDY_DAYS.map((day) => {
+    const pick = (g: LusStudyGroup) => sessions.filter((s) => s.studyDay === day && groupByPatientId.get(s.patientId) === g)
+    const a = pick('group1_standard')
+    const b = pick('group2_lus_guided')
+    const num = (xs: (number | null | undefined)[]) => xs.filter((x): x is number => x != null)
+    return {
+      day,
+      g1Pre: avg(num(a.map((s) => s.preLusTotal))),
+      g1Post: avg(num(a.map((s) => s.postLusTotal))),
+      g1N: num(a.map((s) => s.postLusTotal)).length,
+      g2Pre: avg(num(b.map((s) => s.preLusTotal))),
+      g2Post: avg(num(b.map((s) => s.postLusTotal))),
+      g2N: num(b.map((s) => s.postLusTotal)).length,
+    }
+  })
+}

@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { HdRescanTimer, LusLungMap, LusStepHeader, type WizardStep } from './LusBedside'
+import { nextTimePoint } from '../../lib/lusSchedule'
 import { buildLabel, forceAppUpdate } from '../../lib/appUpdate'
 import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
 import {
@@ -20,7 +24,7 @@ import {
   PRIMARY_EXCLUSION_LABELS,
   suggestedDryWeightStepKg,
 } from '../../lib/lusStudy'
-import { LUS_COINTERVENTIONS } from '../../lib/lusStudyEnrollment'
+import { LUS_COINTERVENTIONS, LUS_INCLUSION_CRITERIA } from '../../lib/lusStudyEnrollment'
 import { formatAge, yearsSince } from '../../lib/patientAge'
 import { ageInMonths, ageInYears, heightForAgePercentile, normalizeSex, bp50thPercentileForAgeSex } from '../../lib/growth'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
@@ -29,6 +33,7 @@ import type {
   IvcImpression,
   LusGuidedDecision,
   LusImageQuality,
+  LusStudyEnrollment,
   LusStudyGroup,
   LusStudySessionDraft,
   LusZoneScores,
@@ -37,6 +42,10 @@ import type {
 } from '../../types/domain'
 
 interface Props {
+  // Enrollment of this patient (eligibility shown in step 1) and the protocol
+  // days already completed (for the next time point in the summary).
+  enrollment?: LusStudyEnrollment | null
+  completedStudyDays?: number[]
   patientId: string
   studyGroup: LusStudyGroup
   patientAge?: number | null
@@ -116,6 +125,7 @@ const EXTRA_TEXT_KEYS = [
   'blindedReader',
   'blindedPreLusTotal',
   'blindedPostLusTotal',
+  'hdStartTime',
 ] as const
 type ExtraTextKey = (typeof EXTRA_TEXT_KEYS)[number]
 const EXTRA_TEXT_STRING_KEYS: ExtraTextKey[] = [
@@ -128,6 +138,7 @@ const EXTRA_TEXT_STRING_KEYS: ExtraTextKey[] = [
   'dialysisMachine',
   'dwDecidedBy',
   'blindedReader',
+  'hdStartTime',
 ]
 
 const EXTRA_BOOL_KEYS = [
@@ -194,6 +205,7 @@ function zoneGrid(
       <div className="dash-card-header">
         <h3 className="dash-card-title">{title}</h3>
       </div>
+      <LusLungMap zones={zones} onChange={onChange} />
       <div className="lus-lungs">
         {(['r', 'l'] as const).map((side) => {
           const keys = ZONE_ROWS.map((n) => `${side}${n}` as keyof LusZoneScores)
@@ -236,6 +248,8 @@ export function LusStudySessionForm({
   defaultTargetWeightKg,
   previousPostHdWeightKg,
   existing,
+  enrollment,
+  completedStudyDays,
   onSaved,
   onCancel,
 }: Props) {
@@ -605,6 +619,10 @@ export function LusStudySessionForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (submitIntent === 'final' && toNum(postHdWeightKg) == null) {
+      setMissingMsg('برای ذخیره‌ی کامل، وزن بعد از دیالیز لازم است (مرحله ۴).')
+      return
+    }
     const draft = buildDraft()
     saveLusDraft(draftKey, draft)
     setSaveState('saving')
@@ -628,32 +646,125 @@ export function LusStudySessionForm({
     dirtyRef.current = true
   }
 
-  const steps: { id: string; label: string; done: boolean }[] = [
-    { id: 'lus-sec-protocol', label: '۰ روز مطالعه', done: !!extra.studyDay },
-    { id: 'lus-sec-pre', label: '۱ وزن قبل', done: toNum(preHdWeightKg) != null && toNum(targetWeightKg) != null },
-    { id: 'lus-sec-prelus', label: '۲ LUS قبل', done: computed.preLusTotal != null },
-    { id: 'lus-sec-preivc', label: '۳ IVC و BP قبل', done: toNum(preIvcMaxMm) != null && toNum(preHdSbp) != null },
-    { id: 'lus-sec-hd', label: '۴ حین دیالیز', done: toNum(dialysisDurationHours) != null && toNum(ufVolumeMl) != null },
-    { id: 'lus-sec-post', label: '۵ وزن بعد', done: showPostHd && toNum(postHdWeightKg) != null },
-    { id: 'lus-sec-postlus', label: '۶ LUS بعد', done: showPostHd && computed.postLusTotal != null },
-    { id: 'lus-sec-postivc', label: '۷ IVC و BP بعد', done: showPostHd && toNum(postIvcMaxMm) != null && toNum(postHdSbp) != null },
+
+
+  // ---- Bedside wizard ------------------------------------------------------
+  const reduceMotion = useReducedMotion()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [step, setStep] = useState(() => (init?.postHdWeightKg != null ? 5 : existing ? 2 : 0))
+  const [dir, setDir] = useState(1)
+  const [submitIntent, setSubmitIntent] = useState<'pre' | 'final'>('final')
+  const [missingMsg, setMissingMsg] = useState<string | null>(null)
+
+  function goTo(i: number) {
+    const next = Math.max(0, Math.min(5, i))
+    setDir(next >= step ? 1 : -1)
+    if (next >= 3 && !showPostHd) setShowPostHd(true)
+    setStep(next)
+    setMissingMsg(null)
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }), 30)
+  }
+
+  function blockEnterSubmit(e: KeyboardEvent<HTMLFormElement>) {
+    // A wizard must not save because Enter was pressed in a number field.
+    if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault()
+  }
+
+  const enrollmentChecks = (() => {
+    if (!enrollment) return null
+    const inc = enrollment.inclusionCriteria ?? []
+    const exc = enrollment.exclusionCriteriaPresent ?? []
+    const allInc = LUS_INCLUSION_CRITERIA.every((c) => inc.includes(c))
+    return {
+      consent: !!enrollment.consentDate,
+      assent: !!enrollment.childAssent,
+      incMet: LUS_INCLUSION_CRITERIA.filter((c) => inc.includes(c)).length,
+      incTotal: LUS_INCLUSION_CRITERIA.length,
+      excPresent: exc,
+      allocated: !!(enrollment.randomizationCode || enrollment.matchedPair),
+      eligible: !!enrollment.consentDate && allInc && exc.length === 0,
+    }
+  })()
+
+  const ufRateHigh = computed.ufRateMlKgH != null && computed.ufRateMlKgH > 13
+  const safetyEvents = [
+    intradialyticHypotension && 'افت فشار حین دیالیز (IDH)',
+    intradialyticMuscleCramp && 'کرامپ عضلانی',
+    salineBolusRequired && 'نیاز به سرم',
+    ufInterruption && 'قطع UF',
+    earlyTermination && 'قطع زودرس دیالیز',
+    intradialyticSymptoms.includes('Seizure') && 'تشنج',
+    intradialyticSymptoms.includes('Chest pain') && 'درد قفسه سینه',
+    ufRateHigh && `سرعت UF ${computed.ufRateMlKgH?.toFixed(1)} mL/kg/h (> 13)`,
+    flags.hospitalization && 'بستری از نقطه‌ی زمانی قبل',
+    flags.extraDialysisSession && 'دیالیز اضافه/اورژانسی برای حجم',
+  ].filter(Boolean) as string[]
+
+  const studyDayNum = xNum('studyDay')
+  const upcoming =
+    enrollment?.enrollmentDate != null
+      ? nextTimePoint(
+          enrollment.enrollmentDate,
+          [...(completedStudyDays ?? []), ...(studyDayNum != null && showPostHd ? [studyDayNum] : [])],
+          sessionDate
+        )
+      : null
+
+  const decisionLabel: Record<string, string> = { decrease: 'کاهش وزن خشک', increase: 'افزایش وزن خشک', no_change: 'بدون تغییر', review: 'بررسی بیشتر' }
+
+  const missingFinal = [
+    !extra.studyDay && 'روز مطالعه',
+    computed.preLusTotal == null && 'LUS قبل از دیالیز (۱۲ ناحیه)',
+    toNum(postHdWeightKg) == null && 'وزن بعد از دیالیز',
+    computed.postLusTotal == null && 'LUS بعد از دیالیز (۱۲ ناحیه)',
+    toNum(postIvcMaxMm) == null && 'IVC بعد از دیالیز',
+    toNum(postHdSbp) == null && 'فشار خون بعد از دیالیز',
+    !lusGuidedDecision && 'تصمیم وزن خشک',
+  ].filter(Boolean) as string[]
+
+  const wizardSteps: WizardStep[] = [
     {
-      id: 'lus-sec-decision',
-      label: '۸ تصمیم وزن خشک',
-      done: showPostHd && (studyGroup === 'group2_lus_guided' ? !!lusGuidedDecision : !!extra.dwDecidedBy),
+      title: 'شروع جلسه و شرایط پایه',
+      subtitle: 'معیارهای ورود، معاینه، آزمایش، مخدوش‌کننده‌ها، آلارم',
+      done: !!extra.studyDay && toNum(preHdWeightKg) != null && toNum(targetWeightKg) != null,
+    },
+    {
+      title: 'سونوگرافی پایه (قبل از دیالیز)',
+      subtitle: 'LUS دوازده ناحیه، IVC، فشار خون و فرمول‌ها',
+      done: computed.preLusTotal != null && toNum(preIvcMaxMm) != null && toNum(preHdSbp) != null,
+    },
+    {
+      title: 'حین دیالیز',
+      subtitle: 'علائم، سرم، کرامپ، IDH و شرایط خروج از مطالعه',
+      done: toNum(dialysisDurationHours) != null && toNum(ufVolumeMl) != null,
+    },
+    {
+      title: 'سونوگرافی نهایی (بعد از دیالیز)',
+      subtitle: 'وزن، LUS، IVC، فشار خون و UF',
+      done: showPostHd && toNum(postHdWeightKg) != null && computed.postLusTotal != null && toNum(postIvcMaxMm) != null,
+    },
+    {
+      title: studyGroup === 'group2_lus_guided' ? 'تصمیم گروه مداخله' : 'تصمیم گروه شاهد',
+      subtitle: studyGroup === 'group2_lus_guided' ? 'پیشنهاد بر اساس LUS/IVC، شرط فشار، گام ۱٪' : 'تصمیم استاد بدون دیدن سونو، کورسازی',
+      done: showPostHd && (studyGroup === 'group2_lus_guided' ? !!lusGuidedDecision : !!(extra.dwDecidedBy || lusGuidedDecision)),
+    },
+    {
+      title: 'جمع‌بندی جلسه',
+      subtitle: 'مقایسه قبل و بعد، تصمیم، نوبت بعدی',
+      done: showPostHd && missingFinal.length === 0,
     },
   ]
 
-  function jumpTo(id: string) {
-    if ((id.startsWith('lus-sec-post') || id === 'lus-sec-decision') && !showPostHd) setShowPostHd(true)
-    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-  }
-
+  const studyLabel = [enrollment?.randomizationCode || enrollment?.matchedPair || 'LUS study', extra.studyDay ? `day ${extra.studyDay}` : '']
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <form
+      ref={formRef}
       className="soap-form lus-form"
       onSubmit={handleSubmit}
+      onKeyDown={blockEnterSubmit}
       onInputCapture={markDirty}
       onChangeCapture={markDirty}
       onClickCapture={(e) => {
@@ -671,26 +782,53 @@ export function LusStudySessionForm({
           </button>
         </div>
       )}
-      <nav className="lus-bedside-nav" dir="rtl" aria-label="مراحل فرم بالین بیمار">
-        {steps.map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            className={st.done ? 'lus-bedside-chip lus-bedside-chip--done' : 'lus-bedside-chip'}
-            onClick={() => jumpTo(st.id)}
-          >
-            {st.done ? '✓ ' : ''}
-            {st.label}
-          </button>
-        ))}
-        <span className="lus-bedside-autosave">
-          ذخیره خودکار روی دستگاه فعال است · نسخه {buildLabel()}{' '}
-          <button type="button" className="lus-fill-zero" onClick={() => void forceAppUpdate()}>
-            به‌روزرسانی اپ
-          </button>
-        </span>
-      </nav>
+      <LusStepHeader steps={wizardSteps} current={step} onJump={goTo} />
+      <p className="lusw-build" dir="rtl">
+        ذخیره خودکار روی دستگاه فعال است · نسخه {buildLabel()}{' '}
+        <button type="button" className="lus-fill-zero" onClick={() => void forceAppUpdate()}>
+          به‌روزرسانی اپ
+        </button>
+      </p>
 
+      <AnimatePresence mode="wait" initial={false} custom={dir}>
+        <motion.div
+          key={step}
+          className="lusw-step"
+          custom={dir}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: dir * -40 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: dir * 40 }}
+          transition={{ duration: reduceMotion ? 0.1 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {step === 0 && (
+            <>
+              <div className="dash-card lusw-elig" dir="rtl">
+                <div className="dash-card-header">
+                  <h3 className="dash-card-title">بررسی شرایط ورود به مطالعه</h3>
+                </div>
+                {!enrollmentChecks ? (
+                  <p className="patient-meta">این بیمار هنوز ثبت‌نام (Enroll) نشده است.</p>
+                ) : (
+                  <>
+                    <span className={enrollmentChecks.eligible ? 'lusw-badge lusw-badge--ok' : 'lusw-badge lusw-badge--warn'}>
+                      {enrollmentChecks.eligible ? 'واجد شرایط' : 'ثبت‌نام ناقص — Enrollment details را کامل کن'}
+                    </span>
+                    <ul className="lusw-checks">
+                      <li className={enrollmentChecks.consent ? 'ok' : 'bad'}>رضایت‌نامه والدین</li>
+                      <li className={enrollmentChecks.assent ? 'ok' : 'bad'}>رضایت کودک (assent)</li>
+                      <li className={enrollmentChecks.incMet === enrollmentChecks.incTotal ? 'ok' : 'bad'}>
+                        معیارهای ورود: {enrollmentChecks.incMet} از {enrollmentChecks.incTotal}
+                      </li>
+                      <li className={enrollmentChecks.excPresent.length === 0 ? 'ok' : 'bad'}>
+                        معیار خروج: {enrollmentChecks.excPresent.length === 0 ? 'ندارد' : enrollmentChecks.excPresent.join('، ')}
+                      </li>
+                      <li className={enrollmentChecks.allocated ? 'ok' : 'bad'}>
+                        تخصیص تصادفی / جفت همسان ثبت شده
+                      </li>
+                    </ul>
+                  </>
+                )}
+              </div>
       <div className="dash-card" id="lus-sec-protocol">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Protocol time point &amp; LUS operator</h3>
@@ -727,44 +865,6 @@ export function LusStudySessionForm({
           {boolField('operatorBlinded', 'Operator blinded to group allocation')}
         </div>
       </div>
-
-      <div className="dash-card">
-        <div className="dash-card-header">
-          <h3 className="dash-card-title">Confounders on the day of measurement</h3>
-        </div>
-        <div className="field-grid">
-          {numField('interdialyticIntervalHours', 'Hours since end of previous HD')}
-          <label>
-            Dialysis machine no.
-            <input value={extra.dialysisMachine} onChange={(e) => setX('dialysisMachine', e.target.value)} placeholder="e.g. 3" />
-          </label>
-        </div>
-        <p className="patient-meta">
-          Interval:{' '}
-          {derivedExtra.longInterval == null ? '—' : derivedExtra.longInterval ? 'LONG gap (≥ 60 h) — B-lines expected higher' : 'short gap'}
-          {' · '}Measure each patient at the same position in the week at every time point.
-        </p>
-        <div className="field-grid">
-          {boolField('currentRespInfection', 'Respiratory infection now (cough, URTI, pneumonia)')}
-          {boolField('fever', 'Fever (≥ 38 °C) today')}
-        </div>
-        {derivedExtra.exclusions.length > 0 && (
-          <div className="aki-banner aki-banner--warning">
-            <strong>Kept in the dataset (ITT) but excluded from the per-protocol LUS analysis</strong>
-            <span className="patient-meta">{derivedExtra.exclusions.map((r) => PRIMARY_EXCLUSION_LABELS[r]).join(' · ')}</span>
-          </div>
-        )}
-        <label>Co-interventions since the last time point</label>
-        <div className="field-grid">
-          {LUS_COINTERVENTIONS.map((c) => (
-            <label key={c} className="checkbox-label">
-              <input type="checkbox" checked={cointerventions.includes(c)} onChange={() => toggleCointervention(c)} />
-              {c}
-            </label>
-          ))}
-        </div>
-      </div>
-
       <div className="dash-card" id="lus-sec-pre">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Session &amp; Pre-HD assessment</h3>
@@ -815,11 +915,93 @@ export function LusStudySessionForm({
           {boolField('preHdHepatomegaly', 'Hepatomegaly')}
         </div>
       </div>
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <h3 className="dash-card-title">Labs (optional, at each time point)</h3>
+        </div>
+        <div className="field-grid">
+          {numField('labUreaPre', 'Urea pre-HD (mg/dL)')}
+          {numField('labUreaPost', 'Urea post-HD (mg/dL)')}
+          {numField('labHb', 'Hemoglobin (g/dL)')}
+          {numField('labAlbumin', 'Albumin (g/dL)')}
+          {numField('labSodium', 'Na (mmol/L)')}
+          {numField('labPotassium', 'K (mmol/L)')}
+          {numField('labNtProbnp', 'NT-proBNP (pg/mL)')}
+        </div>
+        <p className="patient-meta">
+          URR: {derivedExtra.urr != null ? `${derivedExtra.urr.toFixed(0)}%` : '—'} · spKt/V (Daugirdas II):{' '}
+          {derivedExtra.ktv != null ? derivedExtra.ktv.toFixed(2) : '— (needs post-HD weight)'}
+        </p>
+      </div>
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <h3 className="dash-card-title">Confounders on the day of measurement</h3>
+        </div>
+        <div className="field-grid">
+          {numField('interdialyticIntervalHours', 'Hours since end of previous HD')}
+          <label>
+            Dialysis machine no.
+            <input value={extra.dialysisMachine} onChange={(e) => setX('dialysisMachine', e.target.value)} placeholder="e.g. 3" />
+          </label>
+        </div>
+        <p className="patient-meta">
+          Interval:{' '}
+          {derivedExtra.longInterval == null ? '—' : derivedExtra.longInterval ? 'LONG gap (≥ 60 h) — B-lines expected higher' : 'short gap'}
+          {' · '}Measure each patient at the same position in the week at every time point.
+        </p>
+        <div className="field-grid">
+          {boolField('currentRespInfection', 'Respiratory infection now (cough, URTI, pneumonia)')}
+          {boolField('fever', 'Fever (≥ 38 °C) today')}
+        </div>
+        {derivedExtra.exclusions.length > 0 && (
+          <div className="aki-banner aki-banner--warning">
+            <strong>Kept in the dataset (ITT) but excluded from the per-protocol LUS analysis</strong>
+            <span className="patient-meta">{derivedExtra.exclusions.map((r) => PRIMARY_EXCLUSION_LABELS[r]).join(' · ')}</span>
+          </div>
+        )}
+        <label>Co-interventions since the last time point</label>
+        <div className="field-grid">
+          {LUS_COINTERVENTIONS.map((c) => (
+            <label key={c} className="checkbox-label">
+              <input type="checkbox" checked={cointerventions.includes(c)} onChange={() => toggleCointervention(c)} />
+              {c}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <h3 className="dash-card-title">Between sessions &amp; adverse events</h3>
+        </div>
+        <div className="field-grid">
+          {numField('interdialyticHomeSbp', 'Interdialytic / home SBP (mean)')}
+          {numField('interdialyticHomeDbp', 'Interdialytic / home DBP (mean)')}
+        </div>
+        <div className="field-grid">
+          {boolField('hospitalization', 'Hospitalization since last time point')}
+          {boolField('extraDialysisSession', 'Extra / emergency dialysis for fluid overload')}
+        </div>
+        <label>
+          Adverse event details
+          <input value={extra.adverseEventNote} onChange={(e) => setX('adverseEventNote', e.target.value)} />
+        </label>
+      </div>
+              <HdRescanTimer
+                sessionDate={sessionDate}
+                startTime={extra.hdStartTime}
+                onStartTime={(v) => setX('hdStartTime', v)}
+                durationHours={dialysisDurationHours}
+                onDuration={setDialysisDurationHours}
+                label={studyLabel}
+              />
+            </>
+          )}
 
+          {step === 1 && (
+            <>
       {zoneGrid('lus-sec-prelus', `Pre-HD lung ultrasound (total: ${computed.preLusTotal ?? '—'} / 36)`, preLus, (key, value) =>
         setPreLus((prev) => ({ ...prev, [key]: value }))
       )}
-
       <div className="dash-card" id="lus-sec-preivc">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Pre-HD IVC &amp; BP</h3>
@@ -876,7 +1058,38 @@ export function LusStudySessionForm({
           </label>
         )}
       </div>
+              <div className="dash-card lusw-formulas" dir="rtl">
+                <div className="dash-card-header">
+                  <h3 className="dash-card-title">فرمول‌های قبل از دیالیز</h3>
+                </div>
+                <dl>
+                  <dt>BSA (Mosteller) = √(قد × وزن / 3600)</dt>
+                  <dd>{computed.bsaM2 != null ? `${computed.bsaM2.toFixed(2)} m²` : '—'}</dd>
+                  <dt>IVC max / BSA (کوچک اگر &lt; 5 mm/m²)</dt>
+                  <dd>{computed.preIvcMaxBsa != null ? `${computed.preIvcMaxBsa.toFixed(1)} mm/m²` : '—'}</dd>
+                  <dt>Collapsibility = (max − min) / max × 100</dt>
+                  <dd>{derivedExtra.preCi != null ? `${derivedExtra.preCi.toFixed(0)}%` : '—'}</dd>
+                  <dt>وزن بالای وزن هدف = وزن قبل − وزن هدف</dt>
+                  <dd>
+                    {computed.preHdWeightAboveTargetKg != null ? `${computed.preHdWeightAboveTargetKg.toFixed(2)} kg` : '—'}
+                    {derivedExtra.preWeightDeviationPct != null ? ` (${derivedExtra.preWeightDeviationPct.toFixed(1)}%)` : ''}
+                  </dd>
+                  <dt>IDWG = وزن قبل − وزن بعد از دیالیز قبلی</dt>
+                  <dd>
+                    {computed.interdialyticWeightGainKg != null ? `${computed.interdialyticWeightGainKg.toFixed(2)} kg` : '—'}
+                    {derivedExtra.interdialyticWeightGainPct != null ? ` (${derivedExtra.interdialyticWeightGainPct.toFixed(1)}%)` : ''}
+                  </dd>
+                  <dt>فشار خون قبل (AAP 2017)</dt>
+                  <dd>{fmtIdx(derivedExtra.preBp)}</dd>
+                  <dt>صدک ۵۰ فشار برای سن و جنس (شرط کاهش)</dt>
+                  <dd>{bp50 ? `${bp50.sbp}/${bp50.dbp} mmHg` : '—'}</dd>
+                </dl>
+              </div>
+            </>
+          )}
 
+          {step === 2 && (
+            <>
       <div className="dash-card" id="lus-sec-hd">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Dialysis session data</h3>
@@ -951,62 +1164,43 @@ export function LusStudySessionForm({
           IDH (KDOQI): fall in SBP ≥20 mmHg or MAP ≥10 mmHg with symptoms or need for intervention.
         </p>
       </div>
+              <div className="dash-card" dir="rtl">
+                <div className="dash-card-header">
+                  <h3 className="dash-card-title">عوارض و شرایط خروج از مطالعه</h3>
+                </div>
+                {safetyEvents.length === 0 && derivedExtra.exclusions.length === 0 ? (
+                  <span className="lusw-badge lusw-badge--ok">مورد قابل توجهی ثبت نشده</span>
+                ) : (
+                  <ul className="lusw-checks">
+                    {safetyEvents.map((t) => (
+                      <li key={t} className="bad">
+                        {t}
+                      </li>
+                    ))}
+                    {derivedExtra.exclusions.map((r) => (
+                      <li key={r} className="bad">
+                        حذف از تحلیل per-protocol: {PRIMARY_EXCLUSION_LABELS[r]}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="patient-meta">
+                  اگر بیمار پیوند شد، به دیالیز صفاقی رفت، رضایتش را پس گرفت یا یک نقطه‌ی زمانی را از دست داد، از «Enrollment details» وضعیت او را
+                  «withdrawn» کن.
+                </p>
+              </div>
+            </>
+          )}
 
-      <div className="dash-card">
-        <div className="dash-card-header">
-          <h3 className="dash-card-title">Labs (optional, at each time point)</h3>
-        </div>
-        <div className="field-grid">
-          {numField('labUreaPre', 'Urea pre-HD (mg/dL)')}
-          {numField('labUreaPost', 'Urea post-HD (mg/dL)')}
-          {numField('labHb', 'Hemoglobin (g/dL)')}
-          {numField('labAlbumin', 'Albumin (g/dL)')}
-          {numField('labSodium', 'Na (mmol/L)')}
-          {numField('labPotassium', 'K (mmol/L)')}
-          {numField('labNtProbnp', 'NT-proBNP (pg/mL)')}
-        </div>
-        <p className="patient-meta">
-          URR: {derivedExtra.urr != null ? `${derivedExtra.urr.toFixed(0)}%` : '—'} · spKt/V (Daugirdas II):{' '}
-          {derivedExtra.ktv != null ? derivedExtra.ktv.toFixed(2) : '— (needs post-HD weight)'}
-        </p>
-      </div>
-
-      <div className="dash-card">
-        <div className="dash-card-header">
-          <h3 className="dash-card-title">Between sessions &amp; adverse events</h3>
-        </div>
-        <div className="field-grid">
-          {numField('interdialyticHomeSbp', 'Interdialytic / home SBP (mean)')}
-          {numField('interdialyticHomeDbp', 'Interdialytic / home DBP (mean)')}
-        </div>
-        <div className="field-grid">
-          {boolField('hospitalization', 'Hospitalization since last time point')}
-          {boolField('extraDialysisSession', 'Extra / emergency dialysis for fluid overload')}
-        </div>
-        <label>
-          Adverse event details
-          <input value={extra.adverseEventNote} onChange={(e) => setX('adverseEventNote', e.target.value)} />
-        </label>
-      </div>
-
-      {!showPostHd ? (
-        <div className="form-actions">
-          <button type="button" onClick={() => setShowPostHd(true)}>
-            Add post-HD assessment
-          </button>
-          <button type="submit" disabled={saveState === 'saving'}>
-            Save pre-HD only (complete later)
-          </button>
-        </div>
-      ) : (
-        <>
+          {step === 3 && (
+            <>
           <div className="dash-card" id="lus-sec-post">
             <div className="dash-card-header">
               <h3 className="dash-card-title">Post-HD assessment</h3>
             </div>
             <label>
               Post-HD weight (kg)
-              <input type="number" inputMode="decimal" step="any" value={postHdWeightKg} onChange={(e) => setPostHdWeightKg(e.target.value)} required />
+              <input type="number" inputMode="decimal" step="any" value={postHdWeightKg} onChange={(e) => setPostHdWeightKg(e.target.value)} />
             </label>
             <p className="patient-meta">
               Weight loss: {computed.weightLossKg != null ? `${computed.weightLossKg.toFixed(2)} kg (${computed.weightLossPct?.toFixed(1)}%)` : '—'} ·
@@ -1019,14 +1213,12 @@ export function LusStudySessionForm({
               {numField('postHdSpo2', 'SpO₂ (%)')}
             </div>
           </div>
-
           {zoneGrid('lus-sec-postlus', `Post-HD lung ultrasound (total: ${computed.postLusTotal ?? '—'} / 36)`, postLus, (key, value) =>
             setPostLus((prev) => ({ ...prev, [key]: value }))
           )}
           <p className="patient-meta" style={{ marginTop: -8 }}>
             LUS change: {computed.lusChange != null ? `${computed.lusChange} points (${computed.lusChangePct?.toFixed(0)}%)` : '—'}
           </p>
-
           <div className="dash-card" id="lus-sec-postivc">
             <div className="dash-card-header">
               <h3 className="dash-card-title">Post-HD IVC &amp; BP</h3>
@@ -1072,7 +1264,6 @@ export function LusStudySessionForm({
             </p>
             <p className="patient-meta">Post-HD BP (AAP 2017): {fmtIdx(derivedExtra.postBp)}</p>
           </div>
-
           <div className="dash-card">
             <div className="dash-card-header">
               <h3 className="dash-card-title">Post-HD clinical volume assessment</h3>
@@ -1105,7 +1296,11 @@ export function LusStudySessionForm({
               </select>
             </label>
           </div>
+            </>
+          )}
 
+          {step === 4 && (
+            <>
           {studyGroup === 'group2_lus_guided' && (
             <div className="dash-card" id="lus-sec-decision">
               <div className="dash-card-header">
@@ -1194,7 +1389,6 @@ export function LusStudySessionForm({
               </div>
             </div>
           )}
-
           {studyGroup === 'group1_standard' && (
             <div className="dash-card" id="lus-sec-decision">
               <div className="dash-card-header">
@@ -1221,9 +1415,6 @@ export function LusStudySessionForm({
               </p>
             </div>
           )}
-        </>
-      )}
-
       <div className="dash-card">
         <div className="dash-card-header">
           <h3 className="dash-card-title">Blinding &amp; contamination control</h3>
@@ -1248,23 +1439,149 @@ export function LusStudySessionForm({
           {numField('blindedPostLusTotal', 'Blinded reader: post-HD LUS total')}
         </div>
       </div>
+            </>
+          )}
 
+          {step === 5 && (
+            <>
+              <div className="dash-card lusw-summary" dir="rtl">
+                <div className="dash-card-header">
+                  <h3 className="dash-card-title">جمع‌بندی جلسه</h3>
+                </div>
+                <div className="lusw-kpis">
+                  <div>
+                    <span>LUS قبل → بعد</span>
+                    <strong dir="ltr">
+                      {computed.preLusTotal ?? '—'} → {computed.postLusTotal ?? '—'}
+                    </strong>
+                    <small>{computed.lusChange != null ? `Δ ${computed.lusChange}` : ''}</small>
+                  </div>
+                  <div>
+                    <span>وزن قبل → بعد</span>
+                    <strong dir="ltr">
+                      {preHdWeightKg || '—'} → {postHdWeightKg || '—'}
+                    </strong>
+                    <small>
+                      {computed.weightLossKg != null ? `${computed.weightLossKg.toFixed(2)} kg (${computed.weightLossPct?.toFixed(1)}%)` : ''}
+                    </small>
+                  </div>
+                  <div>
+                    <span>UF</span>
+                    <strong dir="ltr">{ufVolumeMl ? `${ufVolumeMl} mL` : '—'}</strong>
+                    <small className={ufRateHigh ? 'lusw-warn' : ''}>
+                      {computed.ufRateMlKgH != null ? `${computed.ufRateMlKgH.toFixed(1)} mL/kg/h` : ''}
+                    </small>
+                  </div>
+                  <div>
+                    <span>IVC/BSA قبل → بعد</span>
+                    <strong dir="ltr">
+                      {computed.preIvcMaxBsa?.toFixed(1) ?? '—'} → {computed.postIvcMaxBsa?.toFixed(1) ?? '—'}
+                    </strong>
+                    <small>mm/m²</small>
+                  </div>
+                  <div>
+                    <span>فشار قبل → بعد</span>
+                    <strong dir="ltr">
+                      {preHdSbp || '—'}/{preHdDbp || '—'} → {postHdSbp || '—'}/{postHdDbp || '—'}
+                    </strong>
+                    <small>{bp50 ? `P50: ${bp50.sbp}/${bp50.dbp}` : ''}</small>
+                  </div>
+                  <div>
+                    <span>تصمیم وزن خشک</span>
+                    <strong>{lusGuidedDecision ? decisionLabel[lusGuidedDecision] ?? lusGuidedDecision : '—'}</strong>
+                    <small dir="ltr">{derivedExtra.newTarget != null ? `→ ${derivedExtra.newTarget.toFixed(2)} kg` : ''}</small>
+                  </div>
+                </div>
+                {computed.preLusTotal != null && computed.postLusTotal != null && (
+                  <div className="lusw-chart" dir="ltr">
+                    <ResponsiveContainer width="100%" height={170}>
+                      <BarChart
+                        data={[
+                          { name: 'LUS', pre: computed.preLusTotal, post: computed.postLusTotal },
+                          { name: 'IVC/BSA', pre: computed.preIvcMaxBsa ?? 0, post: computed.postIvcMaxBsa ?? 0 },
+                        ]}
+                        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                      >
+                        <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                        <Tooltip formatter={(v: number) => (Number.isInteger(v) ? v : v.toFixed(1))} />
+                        <Bar dataKey="pre" name="Pre-HD" fill="#b8c4d6" radius={[6, 6, 0, 0]} isAnimationActive={!reduceMotion} />
+                        <Bar dataKey="post" name="Post-HD" fill="#111" radius={[6, 6, 0, 0]} isAnimationActive={!reduceMotion} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                {(safetyEvents.length > 0 || derivedExtra.exclusions.length > 0) && (
+                  <ul className="lusw-checks">
+                    {safetyEvents.map((t) => (
+                      <li key={t} className="bad">
+                        {t}
+                      </li>
+                    ))}
+                    {derivedExtra.exclusions.map((r) => (
+                      <li key={r} className="bad">
+                        per-protocol: {PRIMARY_EXCLUSION_LABELS[r]}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="lusw-next">
+                  <span>نوبت بعدی مطالعه</span>
+                  <strong>
+                    {upcoming
+                      ? `روز ${upcoming.day} — ${new Date(upcoming.date).toLocaleDateString('fa-IR')}${
+                          upcoming.overdue ? ' (عقب افتاده)' : upcoming.daysLeft === 0 ? ' (امروز)' : ` (${upcoming.daysLeft} روز دیگر)`
+                        }`
+                      : enrollment
+                        ? 'هر ۵ نقطه‌ی زمانی کامل شده'
+                        : '—'}
+                  </strong>
+                </div>
+                {missingFinal.length > 0 && (
+                  <p className="form-error">هنوز کامل نشده: {missingFinal.join('، ')}</p>
+                )}
+                <button
+                  type="submit"
+                  className="lusw-save"
+                  onClick={() => setSubmitIntent('final')}
+                  disabled={saveState === 'saving'}
+                >
+                  {saveState === 'saving' ? 'در حال ذخیره…' : 'ذخیره کامل جلسه'}
+                </button>
+              </div>
       <label>
         Notes
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
 
+      {missingMsg && <p className="form-error" dir="rtl">{missingMsg}</p>}
       {saveState === 'failed' && (
         <p className="form-error" dir="rtl">
-          ذخیره روی سرور انجام نشد (احتمالاً اینترنت قطع است). اطلاعات روی همین دستگاه محفوظ است — وقتی وصل شدی دوباره Save بزن.
+          ذخیره روی سرور انجام نشد (احتمالاً اینترنت قطع است). اطلاعات روی همین دستگاه محفوظ است — وقتی وصل شدی دوباره ذخیره کن.
         </p>
       )}
-      <div className="form-actions">
-        <button type="submit" disabled={saveState === 'saving'}>
-          {saveState === 'saving' ? 'Saving…' : showPostHd ? 'Save complete session' : 'Save'}
-        </button>
+      <div className="lusw-actions" dir="rtl">
+        {step > 0 && (
+          <button type="button" className="button-secondary" onClick={() => goTo(step - 1)}>
+            → قبلی
+          </button>
+        )}
+        {step === 1 && (
+          <button type="submit" className="button-secondary" onClick={() => setSubmitIntent('pre')} disabled={saveState === 'saving'}>
+            ذخیره قبل از دیالیز
+          </button>
+        )}
+        {step < 5 && (
+          <button type="button" onClick={() => goTo(step + 1)}>
+            بعدی ←
+          </button>
+        )}
         <button type="button" className="button-secondary" onClick={onCancel}>
-          Cancel
+          بستن
         </button>
       </div>
     </form>
