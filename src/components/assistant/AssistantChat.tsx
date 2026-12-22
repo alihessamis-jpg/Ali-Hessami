@@ -14,6 +14,9 @@ import {
   type AssistantSource,
 } from '../../lib/api/assistant'
 import { addProgressNote } from '../../lib/api/notes'
+import { searchSources, sourceCount, type SourceResults } from '../../lib/api/sourceSearch'
+import { passageHref, pageLabel, snippetToSafeHtml } from '../../lib/api/search'
+import { aiPrefix } from '../../lib/questionKeywords'
 import { cleanPassage, delatex, renderAnswer } from '../../lib/assistantMarkdown'
 import {
   getSpeakPref,
@@ -49,6 +52,9 @@ const STUDY_CHIP_LABELS = ['خلاصه + نقشه ذهنی', '۵ سؤال بور
 const PATIENT_CHIP_LABELS = ['تحلیل قدم‌به‌قدم', 'تشخیص‌های افتراقی', 'چک دوز داروها', 'workup بعدی']
 
 interface UiMessage {
+  /** «جستجو در منابع»: passages found in Nephron's sources (no AI) for `query` */
+  local?: SourceResults
+  query?: string
   key: string
   id: string | null
   role: 'user' | 'assistant'
@@ -84,6 +90,22 @@ export interface AssistantChatProps {
   presetCase?: string | null
   /** identifiers of a patient not in the patient list, scrubbed by the function */
   identifiers?: string[]
+}
+
+const AI_PREF_KEY = 'nephron.assistantAi'
+function getAiPref(): boolean {
+  try {
+    return window.localStorage.getItem(AI_PREF_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function setAiPref(on: boolean) {
+  try {
+    window.localStorage.setItem(AI_PREF_KEY, on ? '1' : '0')
+  } catch {
+    // storage off: the choice lasts for this panel only
+  }
 }
 
 let keySeq = 0
@@ -141,6 +163,10 @@ export function AssistantChat({
   const [toast, setToast] = useState<string | null>(null)
   const [engine, setEngine] = useState<AssistantEngine | null>(null)
   const [tutor, setTutor] = useState(initialTutor)
+  // AI off (default): a typed question is answered from Nephron's sources;
+  // the AI is asked only on «از AI بپرس», with "AI:" before the question, or
+  // when this switch is on. Remembered on this device.
+  const [aiOn, setAiOn] = useState(getAiPref)
   const abortRef = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -294,6 +320,38 @@ export function AssistantChat({
     [busy, isPatient, firstTurn, caseState, conversationId, mode, patientId, chapterId, topicId, caseText, identifiers, tutorOn, onConversation, voice],
   )
 
+  // «جستجو در منابع»: the question answered from Nephron's sources, no AI
+  const searchLocal = useCallback(
+    async (q: string) => {
+      setInput('')
+      if (voice.state === 'recording') voice.cancel()
+      const aKey = nextKey()
+      setMessages((ms) => [
+        ...ms,
+        { key: nextKey(), id: null, role: 'user', text: q, sources: {}, steps: [] },
+        { key: aKey, id: null, role: 'assistant', text: '', sources: {}, steps: [], pending: true, query: q },
+      ])
+      try {
+        const local = await searchSources(q, { chapterId })
+        setMessages((ms) => ms.map((m) => (m.key === aKey ? { ...m, pending: false, local } : m)))
+      } catch (e) {
+        setMessages((ms) => ms.map((m) => (m.key === aKey ? { ...m, pending: false, error: `جستجو ناموفق بود: ${(e as Error).message}` } : m)))
+      }
+    },
+    [chapterId, voice],
+  )
+
+  /** The composer: sources first unless the AI is on, asked for with "AI:", or this is a patient / tutor chat. */
+  const submit = useCallback(
+    (raw: string) => {
+      const { forced, text } = aiPrefix(raw)
+      if (!text || busy) return
+      if (forced || aiOn || isPatient || tutorOn) void send(text)
+      else void searchLocal(text)
+    },
+    [aiOn, isPatient, tutorOn, busy, send, searchLocal],
+  )
+
   // quick-action from outside (patient chips / «بپرس» on a selection)
   useEffect(() => {
     if (!autoSend || !initialPrompt || autoSent.current) return
@@ -316,7 +374,7 @@ export function AssistantChat({
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
       e.preventDefault()
-      void send(input)
+      submit(input)
     }
   }
 
@@ -411,12 +469,16 @@ export function AssistantChat({
         {!loadingHistory && messages.length === 0 && !isPatient && !tutorOn && (
           <div className="as-empty">
             <b>سلام دکتر 👋</b>
-            هر پاسخ فقط از کتاب‌ها، کارت‌ها و بانک سؤال خودت می‌آید و کنار هر جمله منبعش را می‌بینی.
+            {aiOn
+              ? 'هر پاسخ فقط از کتاب‌ها، کارت‌ها و بانک سؤال خودت می‌آید و کنار هر جمله منبعش را می‌بینی.'
+              : 'سؤالت را بنویس: همان لحظه در کتاب‌ها، گایدلاین‌ها، داروها، کارت‌ها و بانک سؤال Nephron جستجو می‌شود — بدون AI و بدون محدودیت. هر جا خواستی «✨ از AI بپرس» را بزن، یا اول سؤال بنویس AI:'}
           </div>
         )}
 
         {messages.map((m) =>
-          m.role === 'user' ? (
+          m.query !== undefined && !m.id && (m.local || m.pending || m.error) ? (
+            <SourcesBubble key={m.key} m={m} busy={busy} onAskAi={() => void send(m.query!)} />
+          ) : m.role === 'user' ? (
             <div key={m.key} className="as-msg u">
               <div className="as-b" dir="auto">
                 {m.text}
@@ -466,6 +528,22 @@ export function AssistantChat({
 
       {canTutor && (
         <div className="as-tutor-bar">
+          {!tutorOn && (
+            <button
+              type="button"
+              className={aiOn ? 'as-chip as-ai-toggle on' : 'as-chip as-ai-toggle'}
+              aria-pressed={aiOn}
+              onClick={() =>
+                setAiOn((v) => {
+                  setAiPref(!v)
+                  return !v
+                })
+              }
+              title="خاموش: سؤال‌ها فقط در منابع Nephron جستجو می‌شوند. روشن: هر سؤال به AI فرستاده می‌شود."
+            >
+              {aiOn ? '✨ AI: روشن' : '📚 فقط منابع'}
+            </button>
+          )}
           <button
             type="button"
             className={tutorOn ? 'as-chip as-tutor-toggle on' : 'as-chip as-tutor-toggle'}
@@ -550,7 +628,9 @@ export function AssistantChat({
               ? `● در حال ضبط… ${voice.seconds.toLocaleString('fa-IR')} ثانیه`
               : voice.state === 'transcribing'
                 ? 'در حال تبدیل صدا به متن…'
-                : 'سؤالت را بنویس…'
+                : aiOn || isPatient || tutorOn
+                  ? 'سؤالت را بنویس…'
+                  : 'سؤالت را بنویس؛ در منابع Nephron جستجو می‌شود…'
           }
           aria-label="پیام"
         />
@@ -571,7 +651,7 @@ export function AssistantChat({
             ■
           </button>
         ) : (
-          <button type="button" className="as-ib send" onClick={() => void send(input)} disabled={!input.trim()} aria-label="ارسال">
+          <button type="button" className="as-ib send" onClick={() => submit(input)} disabled={!input.trim()} aria-label="ارسال">
             ➤
           </button>
         )}
@@ -726,5 +806,115 @@ function SpeakerIcon({ on }: { on: boolean }) {
       <path d="M4 9v6h4l5 4V5L8 9H4z" />
       {on ? <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /> : <path d="m17 9 4 6m0-6-4 6" />}
     </svg>
+  )
+}
+
+// ---------------------------------------------------------------- «جستجو در منابع»
+function SnipHtml({ html }: { html: string }) {
+  return <span className="as-src-snip" dir="auto" dangerouslySetInnerHTML={{ __html: snippetToSafeHtml(html) }} />
+}
+
+function SourcesBubble({ m, busy, onAskAi }: { m: UiMessage; busy: boolean; onAskAi: () => void }) {
+  const r = m.local
+  const n = r ? sourceCount(r) : 0
+  return (
+    <div className="as-msg a as-local">
+      <div className="as-b">
+        <div className="as-local-head">
+          <span>📚 از منابع Nephron</span>
+          {r && <span className="as-local-n">{n ? `${n.toLocaleString('fa-IR')} مورد` : 'چیزی پیدا نشد'}</span>}
+        </div>
+        {m.pending && <p className="as-hint">در حال جستجو در کتاب‌ها، گایدلاین‌ها و داروها…</p>}
+        {m.error && <p className="as-err">{m.error}</p>}
+        {r && n === 0 && <p className="as-hint">برای این سؤال متنی در منابع پیدا نشد. کلمهٔ کلیدی دیگری (مثلاً نام انگلیسی بیماری یا دارو) امتحان کن یا از AI بپرس.</p>}
+
+        {r && r.drugs.length > 0 && (
+          <div className="as-local-group">
+            <h4>💊 داروها</h4>
+            {r.drugs.map((d) => (
+              <Link key={d.id} className="as-local-item" to={`/reference?drug=${d.id}`}>
+                <b dir="ltr">{d.medication}</b>
+                <span className="as-src-meta" dir="ltr">
+                  {d.sourceKey?.startsWith('hl23:') ? 'Harriet Lane 23e' : d.sourceKey?.startsWith('utd:') ? 'UpToDate' : d.source ?? 'Nephron'}
+                </span>
+                {d.indication && (
+                  <span className="as-src-snip" dir="auto">
+                    {d.indication.slice(0, 160)}
+                  </span>
+                )}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {r && r.library.length > 0 && (
+          <div className="as-local-group">
+            <h4>📖 کتاب‌ها و گایدلاین‌ها</h4>
+            {r.library.map((h) => (
+              <Link key={h.chunkId} className="as-local-item" to={passageHref(h.chapterId, h.anchor)}>
+                <span className="as-src-meta" dir="ltr">
+                  {h.bookTitle ? `${h.bookTitle} · ` : ''}Ch {h.chapterNumber}
+                  {pageLabel(h.pageFrom, h.pageTo) ? ` · ${pageLabel(h.pageFrom, h.pageTo)}` : ''}
+                </span>
+                <b dir="auto">{h.heading || h.chapterTitle}</b>
+                <SnipHtml html={h.snippet} />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {r && r.cards.length > 0 && (
+          <div className="as-local-group">
+            <h4>🗂 کارت‌ها</h4>
+            {r.cards.map((c) => (
+              <div key={c.cardId} className="as-local-item static">
+                {c.chapterTitle && (
+                  <span className="as-src-meta" dir="ltr">
+                    {c.chapterTitle}
+                  </span>
+                )}
+                <b dir="auto">{c.front}</b>
+                {c.back && (
+                  <span className="as-src-snip" dir="auto">
+                    {c.back}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {r && r.questions.length > 0 && (
+          <div className="as-local-group">
+            <h4>❓ بانک سؤال</h4>
+            {r.questions.map((x) => (
+              <details key={x.questionId} className="as-local-item static">
+                <summary dir="auto">{x.question}</summary>
+                {x.options && (
+                  <ol className="as-local-opts">
+                    {x.options.map((o, i) => (
+                      <li key={i} className={i === x.correctIndex ? 'ok' : ''} dir="auto">
+                        {o}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {x.explanation && (
+                  <span className="as-src-snip" dir="auto">
+                    {x.explanation}
+                  </span>
+                )}
+              </details>
+            ))}
+          </div>
+        )}
+
+        {!m.pending && (
+          <button type="button" className="as-chip as-ask-ai" disabled={busy} onClick={onAskAi}>
+            ✨ از AI بپرس
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

@@ -11,6 +11,8 @@ import {
   type QuestionHit,
 } from '../../lib/api/search'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
+import { searchDrugsInQuestion, type DrugHit } from '../../lib/api/sourceSearch'
+import { useAssistant } from '../assistant/AssistantProvider'
 
 // ---------------------------------------------------------------- context
 interface GlobalSearchApi {
@@ -81,6 +83,8 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState('')
   const [openQuestion, setOpenQuestion] = useState<string | null>(null)
+  const [drugs, setDrugs] = useState<DrugHit[]>([])
+  const { open: openAssistant } = useAssistant()
   const reqId = useRef(0)
 
   useEffect(() => {
@@ -100,6 +104,7 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
     const term = q.trim()
     if (term.length < 2) {
       setResults(EMPTY)
+      setDrugs([])
       setSearched('')
       setLoading(false)
       return
@@ -107,9 +112,10 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
     setLoading(true)
     const id = ++reqId.current
     const t = window.setTimeout(async () => {
-      const r = await globalSearch(term)
+      const [r, d] = await Promise.all([globalSearch(term), searchDrugsInQuestion(term).catch(() => [] as DrugHit[])])
       if (id !== reqId.current) return
       setResults(r)
+      setDrugs(d)
       setSearched(term)
       setLoading(false)
     }, 280)
@@ -121,7 +127,7 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
     navigate(path)
   }
 
-  const total = results.library.length + results.cards.length + results.questions.length + results.patients.length
+  const total = results.library.length + results.cards.length + results.questions.length + results.patients.length + drugs.length
   const motionProps = reduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
     : { initial: { opacity: 0, y: 12, scale: 0.985 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: 8 } }
@@ -163,6 +169,41 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
             </p>
           )}
           {searched && !loading && total === 0 && <p className="gs-hint">نتیجه‌ای برای «{searched}» پیدا نشد.</p>}
+
+          {q.trim().length >= 2 && (
+            <button
+              type="button"
+              className="gs-ask-ai"
+              onClick={() => {
+                const prompt = q.trim()
+                onClose()
+                openAssistant({ mode: 'general', prompt, autoSend: true })
+              }}
+            >
+              ✨ پرسیدن همین سؤال از AI
+            </button>
+          )}
+
+          {drugs.length > 0 && (
+            <section className="gs-group">
+              <h3>💊 داروها <span className="gs-count">{drugs.length}</span></h3>
+              {drugs.map((d) => (
+                <button key={d.id} type="button" className="gs-item" onClick={() => go(`/reference?drug=${d.id}`)}>
+                  <span className="gs-src" dir="ltr">
+                    {d.sourceKey?.startsWith('hl23:') ? 'Harriet Lane 23e' : d.sourceKey?.startsWith('utd:') ? 'UpToDate' : d.source ?? 'Nephron'}
+                  </span>
+                  <span className="gs-title" dir="ltr">
+                    {d.medication}
+                  </span>
+                  {d.indication && (
+                    <span className="gs-snip" dir="auto">
+                      {d.indication.slice(0, 160)}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </section>
+          )}
 
           {results.library.length > 0 && (
             <section className="gs-group">
