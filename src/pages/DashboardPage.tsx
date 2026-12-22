@@ -581,7 +581,7 @@ export function DashboardPage() {
             Reading reviews due
             <b>{dueReadingCount}</b>
           </Link>
-          <Link to="/board-readiness" className="dh-lr">
+          <Link to="/academy?tab=readiness" className="dh-lr">
             <span className="np-ic" style={{ background: '#FDE8E7', color: '#B42318' }}>
               <AnalyticsIcon />
             </span>

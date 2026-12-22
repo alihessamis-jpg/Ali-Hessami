@@ -832,7 +832,7 @@ function SourcesBubble({ m, busy, onAskAi }: { m: UiMessage; busy: boolean; onAs
           <div className="as-local-group">
             <h4>💊 داروها</h4>
             {r.drugs.map((d) => (
-              <Link key={d.id} className="as-local-item" to={`/reference?drug=${d.id}`}>
+              <Link key={d.id} className="as-local-item" to={`/peds-kb?tab=ref&drug=${d.id}`}>
                 <b dir="ltr">{d.medication}</b>
                 <span className="as-src-meta" dir="ltr">
                   {d.sourceKey?.startsWith('hl23:') ? 'Harriet Lane 23e' : d.sourceKey?.startsWith('utd:') ? 'UpToDate' : d.source ?? 'Nephron'}

@@ -485,7 +485,7 @@ function SearchOverlay({ initial, onClose }: { initial: string; onClose: () => v
                       <MedicationsIcon /> داروها <span className="gs-count">{fa(results.drugs.length)}</span>
                     </h3>
                     {results.drugs.slice(0, limit('drugs')).map((d) => (
-                      <motion.button variants={itemV} key={d.id} type="button" className="gs-item" onClick={() => go(`/reference?drug=${d.id}`)}>
+                      <motion.button variants={itemV} key={d.id} type="button" className="gs-item" onClick={() => go(`/peds-kb?tab=ref&drug=${d.id}`)}>
                         <span className="gs-src" dir="ltr">
                           {d.sourceKey?.startsWith('hl23:') ? 'Harriet Lane 23e' : d.sourceKey?.startsWith('utd:') ? 'UpToDate' : d.source ?? 'Nephron'}
                         </span>

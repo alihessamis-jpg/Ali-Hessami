@@ -33,6 +33,7 @@ import { NephronLoader } from '../components/NephronLoader'
 
 // the chart library loads in the background, after the page is on screen
 const StudyPlanCard = lazyPage(() => import('../components/StudyPlanCard'), 'StudyPlanCard')
+const QuickActivityCard = lazyPage(() => import('../components/QuickActivityCard'), 'QuickActivityCard')
 
 type Rating = 'easy' | 'moderate' | 'difficult'
 
@@ -438,6 +439,10 @@ export function TodayPage() {
       <DayCompleteBurst show={celebrate} onDone={endCelebrate} />
 
       <MentorCard today={localToday} />
+
+      <Suspense fallback={null}>
+        <QuickActivityCard today={localToday} />
+      </Suspense>
 
       {shownVerse && (
         <DailyVerseCard

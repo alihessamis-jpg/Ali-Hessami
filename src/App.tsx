@@ -1,5 +1,5 @@
 import { Suspense, useEffect, type ReactElement } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
 import { Layout } from './components/Layout'
@@ -28,8 +28,6 @@ const HandoffPage = lazyPage(() => import('./pages/HandoffPage'), 'HandoffPage')
 const WeeklyReportPage = lazyPage(() => import('./pages/WeeklyReportPage'), 'WeeklyReportPage')
 const CaseLogPage = lazyPage(() => import('./pages/CaseLogPage'), 'CaseLogPage')
 const AcademicActivityPage = lazyPage(() => import('./pages/AcademicActivityPage'), 'AcademicActivityPage')
-const ReferencePage = lazyPage(() => import('./pages/ReferencePage'), 'ReferencePage')
-const CalculatorsPage = lazyPage(() => import('./pages/CalculatorsPage'), 'CalculatorsPage')
 const PedsKbPage = lazyPage(() => import('./pages/PedsKbPage'), 'PedsKbPage')
 const ChecklistsPage = lazyPage(() => import('./pages/ChecklistsPage'), 'ChecklistsPage')
 const AcademyTopicPage = lazyPage(() => import('./pages/AcademyTopicPage'), 'AcademyTopicPage')
@@ -40,9 +38,7 @@ const PracticePage = lazyPage(() => import('./pages/PracticePage'), 'PracticePag
 const MistakesPage = lazyPage(() => import('./pages/MistakesPage'), 'MistakesPage')
 const ChapterStatsPage = lazyPage(() => import('./pages/ChapterStatsPage'), 'ChapterStatsPage')
 const ExamPlanPage = lazyPage(() => import('./pages/ExamPlanPage'), 'ExamPlanPage')
-const HighYieldPage = lazyPage(() => import('./pages/HighYieldPage'), 'HighYieldPage')
 const StudyHubPage = lazyPage(() => import('./pages/StudyHubPage'), 'StudyHubPage')
-const BoardReadinessPage = lazyPage(() => import('./pages/BoardReadinessPage'), 'BoardReadinessPage')
 const NewPersonalCasePage = lazyPage(() => import('./pages/NewPersonalCasePage'), 'NewPersonalCasePage')
 const ResearchProjectsPage = lazyPage(() => import('./pages/ResearchProjectsPage'), 'ResearchProjectsPage')
 const ResearchProjectPage = lazyPage(() => import('./pages/ResearchProjectPage'), 'ResearchProjectPage')
@@ -52,6 +48,15 @@ const CvPage = lazyPage(() => import('./pages/CvPage'), 'CvPage')
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage')
 const PhysiologyLabPage = lazyPage(() => import('./pages/PhysiologyLabPage'), 'PhysiologyLabPage')
 const AssistantPage = lazyPage(() => import('./pages/AssistantPage'), 'AssistantPage')
+
+// Sections folded into another page: keep old links (search, assistant,
+// bookmarks) working by forwarding to the new tab with the same query.
+function MovedTo({ path, tab }: { path: string; tab: string }) {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  params.set('tab', tab)
+  return <Navigate to={`${path}?${params.toString()}${hash}`} replace />
+}
 
 function protect(element: ReactElement) {
   return <RequireAuth>{element}</RequireAuth>
@@ -98,8 +103,8 @@ export function App() {
           <Route path="/consults/:id" element={protect(<ConsultPage />)} />
           <Route path="/case-log" element={protect(<CaseLogPage />)} />
           <Route path="/academic-activity" element={protect(<AcademicActivityPage />)} />
-          <Route path="/reference" element={protect(<ReferencePage />)} />
-          <Route path="/calculators" element={protect(<CalculatorsPage />)} />
+          <Route path="/reference" element={<MovedTo path="/peds-kb" tab="ref" />} />
+          <Route path="/calculators" element={<MovedTo path="/peds-kb" tab="neph" />} />
           <Route path="/peds-kb" element={protect(<PedsKbPage />)} />
           <Route path="/checklists" element={protect(<ChecklistsPage />)} />
           <Route path="/academy" element={protect(<LibraryPage />)} />
@@ -114,9 +119,9 @@ export function App() {
           <Route path="/academy/exam-plan" element={protect(<ExamPlanPage />)} />
           <Route path="/academy/physiology" element={protect(<PhysiologyLabPage />)} />
           <Route path="/academy/:id" element={protect(<AcademyTopicPage />)} />
-          <Route path="/high-yield" element={protect(<HighYieldPage />)} />
+          <Route path="/high-yield" element={<MovedTo path="/academy" tab="highYield" />} />
           <Route path="/study" element={protect(<StudyHubPage />)} />
-          <Route path="/board-readiness" element={protect(<BoardReadinessPage />)} />
+          <Route path="/board-readiness" element={<MovedTo path="/academy" tab="readiness" />} />
           <Route path="/study/personal-cases/new" element={protect(<NewPersonalCasePage />)} />
           <Route path="/research" element={protect(<ResearchProjectsPage />)} />
           <Route path="/research/:id" element={protect(<ResearchProjectPage />)} />

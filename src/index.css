@@ -14225,3 +14225,104 @@ details.as-local-item summary {
 .lusw-step {
   padding-bottom: 8px;
 }
+
+/* Academy tabs: 5 tabs (Book, Guidelines, My topics, High-Yield, Readiness)
+   scroll sideways on a phone instead of squeezing */
+.lib .toolbar .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  grid-auto-columns: max-content;
+  scrollbar-width: none;
+}
+.lib .toolbar .seg::-webkit-scrollbar {
+  display: none;
+}
+.lib .toolbar .seg button {
+  white-space: nowrap;
+  min-height: 40px;
+  padding-inline: 12px;
+}
+
+/* Admissions: one-tap «ثبت در Case Log» for a finished stay */
+.adm-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.adm-log select {
+  min-height: 40px;
+  max-width: 100%;
+}
+
+/* Today: quick academic-activity logger (QuickActivityCard) */
+.qa-card .qa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qa-card .qa-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.qa-card .qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.qa-card .qa-chips .np-chip {
+  min-height: 40px;
+}
+.qa-card .qa-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.qa-card .qa-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Research → case report: tappable CARE writing checklist */
+.cr-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cr-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line, #d5e2f6);
+  border-radius: 12px;
+  background: #fff;
+  text-align: start;
+  font-size: 14px;
+  color: var(--text, #0e1f3d);
+}
+.cr-step span {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #9fb3d1;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: #fff;
+}
+.cr-step.done {
+  color: #5b6b82;
+  text-decoration: line-through;
+}
+.cr-step.done span {
+  background: #1f8a5b;
+  border-color: #1f8a5b;
+}

@@ -1,3 +1,5 @@
+import { HighYieldPage } from './HighYieldPage'
+import { BoardReadinessPage } from './BoardReadinessPage'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -22,7 +24,8 @@ import { GuidelinesPanel } from '../components/library/GuidelinesPanel'
 import type { BoardQuestion, BoardQuestionAttempt, LibraryBook, LibraryCard, LibraryChapter, ReadingLogEntry } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
 
-type LibraryTab = 'book' | 'topics' | 'guidelines'
+type LibraryTab = 'book' | 'topics' | 'guidelines' | 'highYield' | 'readiness'
+const URL_TABS: LibraryTab[] = ['topics', 'guidelines', 'highYield', 'readiness']
 
 const LAST_BOOK_KEY = 'np-library-last-book-id'
 
@@ -67,14 +70,14 @@ export function LibraryPage() {
   const [streak, setStreak] = useState(0)
   const [tab, setTabState] = useState<LibraryTab>(() => {
     const t = searchParams.get('tab')
-    return t === 'guidelines' || t === 'topics' ? t : 'book'
+    return URL_TABS.includes(t as LibraryTab) ? (t as LibraryTab) : 'book'
   })
 
   function setTab(next: LibraryTab) {
     setTabState(next)
     // Keep ?tab=guidelines / ?tab=topics in the URL so Back from a chapter or a topic returns here.
     const params = new URLSearchParams(searchParams)
-    if (next === 'guidelines' || next === 'topics') params.set('tab', next)
+    if (URL_TABS.includes(next)) params.set('tab', next)
     else params.delete('tab')
     setSearchParams(params, { replace: true })
   }
@@ -169,7 +172,7 @@ export function LibraryPage() {
           const readingChapter = selectedChapters.find((c) => c.status === 'reading')
           if (readingChapter) setOpenParts(new Set([readingChapter.partRoman]))
         } else {
-          setTabState((prev) => (prev === 'guidelines' ? prev : 'topics'))
+          setTabState((prev) => (prev === 'book' ? 'topics' : prev))
         }
         if (settings) setDailyGoal(settings.readingDailyGoal)
       })
@@ -383,6 +386,12 @@ export function LibraryPage() {
               <button type="button" className={tab === 'topics' ? 'on' : ''} onClick={() => setTab('topics')}>
                 My topics
               </button>
+              <button type="button" className={tab === 'highYield' ? 'on' : ''} onClick={() => setTab('highYield')}>
+                High-Yield
+              </button>
+              <button type="button" className={tab === 'readiness' ? 'on' : ''} onClick={() => setTab('readiness')}>
+                Readiness
+              </button>
             </div>
             <Link to="/academy/physiology" className="np-btn ghost sm lib-anim-link np-fa" title="انیمیشن‌های فیزیولوژی">
               ▶ انیمیشن‌ها
@@ -417,7 +426,11 @@ export function LibraryPage() {
             </div>
           </div>
 
-          {tab === 'guidelines' ? (
+          {tab === 'highYield' ? (
+            <HighYieldPage embedded />
+          ) : tab === 'readiness' ? (
+            <BoardReadinessPage embedded />
+          ) : tab === 'guidelines' ? (
             <GuidelinesPanel search={search} />
           ) : tab === 'book' && bookUnavailable ? (
             <div className="parts np-fade" style={{ animationDelay: '.16s' }}>

@@ -168,8 +168,8 @@ export function PatientsListPage() {
     },
     { label: 'Quick AKI', sub: 'KDIGO staging', tone: 'amber', icon: <ZapIcon />, onClick: () => navigate('/patients/quick-aki') },
     { label: 'دستیار', sub: 'Case analysis', tone: 'rose', icon: <SparkleIcon />, onClick: () => navigate('/assistant') },
-    { label: 'Calculators', sub: 'eGFR, BSA, doses', tone: 'sky', icon: <CalculatorIcon />, onClick: () => navigate('/calculators') },
-    { label: 'Drug reference', sub: 'Renal dosing', tone: 'pink', icon: <MedicationsIcon />, onClick: () => navigate('/reference') },
+    { label: 'Calculators', sub: 'eGFR, BSA, doses', tone: 'sky', icon: <CalculatorIcon />, onClick: () => navigate('/peds-kb') },
+    { label: 'Drug reference', sub: 'Renal dosing', tone: 'pink', icon: <MedicationsIcon />, onClick: () => navigate('/peds-kb?tab=ref') },
     { label: 'Checklists', sub: 'Workups', tone: 'violet', icon: <ChecklistIcon />, onClick: () => navigate('/checklists') },
   ]
 

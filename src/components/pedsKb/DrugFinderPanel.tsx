@@ -64,7 +64,7 @@ export function DrugFinderPanel({ initialDrug, onDose }: { initialDrug?: string;
           </button>
         </div>
         <div className="kb-row">
-          <Link className="kb-btn ghost sm" to="/reference" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+          <Link className="kb-btn ghost sm" to="/peds-kb?tab=ref" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
             مرجع کامل داروها (Reference)
           </Link>
           <button type="button" className="kb-btn ghost sm" onClick={() => listIdlMissingVolume().then(setMissing).catch((e) => setError(errorText(e)))}>

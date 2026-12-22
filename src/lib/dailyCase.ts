@@ -114,7 +114,7 @@ export function caseStatus(attempts: CaseAttempt[]): { status: CaseStatus; score
 
 /** Link into the Library reader for a cited passage (null for drug sources). */
 export function sourceHref(s: CaseSource): string | null {
-  if (s.kind === 'drug') return '/reference'
+  if (s.kind === 'drug') return '/peds-kb?tab=ref'
   if (!s.chapterId) return null
   return `/academy/reader/${s.chapterId}${s.anchor && s.kind !== 'figure' ? `#${s.anchor}` : ''}`
 }

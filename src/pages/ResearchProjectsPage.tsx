@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { addResearchProject, listResearchProjects } from '../lib/api/research'
+import { addResearchProject, addResearchRecord, listResearchProjects } from '../lib/api/research'
+import { listPatients } from '../lib/api/patients'
+import { CASE_REPORT_DESIGN, caseReportDraft } from '../lib/caseReport'
+import { localIsoDate } from '../lib/dailyVerse'
 import { listLusStudyEnrollments } from '../lib/api/lusStudy'
 import { matchesSearch } from '../lib/textFilter'
 import { ResearchIcon } from '../components/icons'
-import type { ResearchProject } from '../types/domain'
+import type { Patient, ResearchProject } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
 import { NephronLoader } from '../components/NephronLoader'
 
@@ -25,6 +28,38 @@ export function ResearchProjectsPage() {
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
   const [search, setSearch] = useState('')
+  const [crOpen, setCrOpen] = useState(false)
+  const [crPatients, setCrPatients] = useState<Patient[] | null>(null)
+  const [crPatientId, setCrPatientId] = useState('')
+  const [crTitle, setCrTitle] = useState('')
+  const [crBusy, setCrBusy] = useState(false)
+
+  function openCaseReport() {
+    setCrOpen((v) => !v)
+    setShowForm(false)
+    if (!crPatients)
+      listPatients()
+        .then((ps) => setCrPatients([...ps].sort((a, b) => a.name.localeCompare(b.name, 'fa'))))
+        .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load patients'))
+  }
+
+  // a case-report project: shell from the chart + the patient linked as its one record
+  async function handleCreateCaseReport(e: FormEvent) {
+    e.preventDefault()
+    const patient = crPatients?.find((p) => p.id === crPatientId)
+    if (!patient) return
+    setCrBusy(true)
+    try {
+      const today = localIsoDate()
+      const project = await addResearchProject(caseReportDraft(patient, today, crTitle))
+      await addResearchRecord({ projectId: project.id, date: today, values: {}, patientId: patient.id })
+      navigate(`/research/${project.id}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create case report')
+    } finally {
+      setCrBusy(false)
+    }
+  }
 
   useEffect(() => {
     Promise.all([listResearchProjects(), listLusStudyEnrollments()])
@@ -36,6 +71,7 @@ export function ResearchProjectsPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const isCaseReport = (p: ResearchProject) => p.studyDesign === CASE_REPORT_DESIGN
   const filtered = useMemo(
     () => projects.filter((p) => matchesSearch([p.name, p.researchQuestion, p.overview, p.studyDesign], search)),
     [projects, search],
@@ -101,7 +137,37 @@ export function ResearchProjectsPage() {
           </svg>
           {showForm ? 'Cancel' : 'New project'}
         </button>
+        <button type="button" className="np-btn ghost" onClick={openCaseReport}>
+          {crOpen ? 'Cancel' : '＋ Case report'}
+        </button>
       </div>
+
+      {crOpen && (
+        <form className="np-card np-fade" onSubmit={(e) => void handleCreateCaseReport(e)} dir="rtl">
+          <p className="np-sub np-fa" style={{ margin: 0 }}>
+            بیمار را انتخاب کن؛ تشخیص و بیماری زمینه‌ای از پرونده برداشته می‌شود و چک‌لیست CARE برای نوشتن ساخته می‌شود.
+          </p>
+          <div className="np-field">
+            <label htmlFor="cr-patient">بیمار</label>
+            <select id="cr-patient" value={crPatientId} onChange={(e) => setCrPatientId(e.target.value)} required>
+              <option value="">{crPatients ? '— انتخاب بیمار —' : 'در حال بارگذاری…'}</option>
+              {(crPatients ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.diagnosis ? ` — ${p.diagnosis.slice(0, 40)}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="np-field">
+            <label htmlFor="cr-title">عنوان (اختیاری)</label>
+            <input id="cr-title" dir="auto" value={crTitle} onChange={(e) => setCrTitle(e.target.value)} placeholder="Case report: …" />
+          </div>
+          <button type="submit" className="np-btn" disabled={!crPatientId || crBusy}>
+            {crBusy ? '…' : 'ساخت case report'}
+          </button>
+        </form>
+      )}
 
       {showForm && (
         <form className="np-card np-fade" onSubmit={(e) => void handleCreate(e)}>
@@ -175,7 +241,11 @@ export function ResearchProjectsPage() {
                   </span>
                   <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                     <b style={{ fontSize: 14 }}>{p.name}</b>
-                    <span className="np-small">{p.researchQuestion || 'No research question yet'}</span>
+                    <span className="np-small">
+                      {isCaseReport(p)
+                        ? `Case report · ${(p.progress ?? '').split('\n').filter((l) => l.startsWith('☑')).length}/${(p.progress ?? '').split('\n').filter((l) => /^[☐☑]/.test(l)).length} CARE`
+                        : p.researchQuestion || 'No research question yet'}
+                    </span>
                   </span>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B7A90" strokeWidth={2} strokeLinecap="round">
                     <path d="m9 6 6 6-6 6" />

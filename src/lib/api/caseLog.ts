@@ -43,6 +43,13 @@ export async function listCaseLogEntries(): Promise<CaseLogEntryWithPatient[]> {
   return (data as unknown as CaseLogRow[]).map(toDomain)
 }
 
+/** Dates already in the case log for one patient (to avoid logging a stay twice). */
+export async function listCaseLogDatesForPatient(patientId: string): Promise<string[]> {
+  const { data, error } = await supabase.from('case_log_entries').select('date').eq('patient_id', patientId)
+  if (error) throw error
+  return ((data ?? []) as { date: string }[]).map((r) => r.date)
+}
+
 export async function addCaseLogEntry(draft: CaseLogEntryDraft): Promise<CaseLogEntryWithPatient> {
   const {
     data: { user },
