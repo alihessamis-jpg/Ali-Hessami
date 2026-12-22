@@ -6,6 +6,7 @@ import {
   deleteLusStudySession,
   enrollPatientInLusStudy,
   listAllLusStudySessions,
+  listArchivedLusStudySessions,
   listLusStudyEnrollments,
   updateLusStudyEnrollment,
   updateLusStudySession,
@@ -14,7 +15,8 @@ import { LusEnrollmentDetailsForm } from '../components/patient/LusEnrollmentDet
 import { WITHDRAWAL_LABELS } from '../lib/lusStudyEnrollment'
 import { LUS_IVC_AGREEMENT_LABELS } from '../lib/lusStudy'
 import { createPatient, listPatients } from '../lib/api/patients'
-import { buildGroupPostLusTrend } from '../lib/lusStudy'
+import { STUDY_DAYS, buildGroupTrendByStudyDay } from '../lib/lusStudy'
+import { nextTimePoint, studyDayDate } from '../lib/lusSchedule'
 import { downloadCsv } from '../lib/csvExport'
 import { matchesSearch } from '../lib/textFilter'
 import { toShamsi } from '../lib/shamsi'
@@ -22,7 +24,7 @@ import { describeError } from '../lib/describeError'
 import { useCountUp } from '../hooks/useCountUp'
 import { LusStudySessionForm } from '../components/patient/LusStudySessionForm'
 import { HeroScene } from '../components/hero/HeroScene'
-import type { LusStudySessionWithPatient } from '../lib/api/lusStudy'
+import type { ArchivedLusSession, LusStudySessionWithPatient } from '../lib/api/lusStudy'
 import type { LusStudyEnrollment, LusStudyGroup, LusStudySessionDraft, Patient, PatientCareStatus } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
 
@@ -351,6 +353,8 @@ function exportSessionsCsv(
 export function ThesisFormPage() {
   const navigate = useNavigate()
   const [sessions, setSessions] = useState<LusStudySessionWithPatient[]>([])
+  const [archived, setArchived] = useState<ArchivedLusSession[]>([])
+  const [showArchive, setShowArchive] = useState(false)
   const [enrollments, setEnrollments] = useState<LusStudyEnrollment[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const [loading, setLoading] = useState(true)
@@ -386,6 +390,9 @@ export function ThesisFormPage() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load study data'))
       .finally(() => setLoading(false))
+    listArchivedLusStudySessions()
+      .then(setArchived)
+      .catch(() => setArchived([]))
   }, [])
 
   const groupByPatientId = useMemo(() => new Map(enrollments.map((e) => [e.patientId, e.studyGroup])), [enrollments])
@@ -478,13 +485,27 @@ export function ThesisFormPage() {
     return groups
   }, [sessions, groupByPatientId])
 
-  const trend = useMemo(
+  const dayTrend = useMemo(() => buildGroupTrendByStudyDay(sessions, groupByPatientId), [sessions, groupByPatientId])
+  const hasDayTrend = dayTrend.some((p) => p.g1Post != null || p.g2Post != null)
+
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const schedule = useMemo(
     () =>
-      buildGroupPostLusTrend(
-        sessions.map((s) => ({ patientId: s.patientId, sessionDate: s.sessionDate, postLusTotal: s.postLusTotal ?? null })),
-        groupByPatientId
-      ),
-    [sessions, groupByPatientId]
+      enrollments
+        .filter((e) => (e.studyStatus ?? 'active') === 'active')
+        .map((e) => {
+          const done = sessions
+            .filter((s) => s.patientId === e.patientId && s.postHdWeightKg != null && s.studyDay != null)
+            .map((s) => s.studyDay as number)
+          return {
+            e,
+            name: patientsById.get(e.patientId)?.name ?? '—',
+            done,
+            next: nextTimePoint(e.enrollmentDate, done, todayIso),
+          }
+        })
+        .sort((a, b) => (a.next?.date ?? '9999').localeCompare(b.next?.date ?? '9999')),
+    [enrollments, sessions, patientsById, todayIso]
   )
 
   const visibleSessions = sessions.filter((s) => matchesSearch([s.patientName, s.notes, s.sessionDate], search))
@@ -886,6 +907,10 @@ export function ThesisFormPage() {
                       defaultTargetWeightKg={logPatientSessions[0]?.targetWeightKg ?? logPatient.weight}
                       previousPostHdWeightKg={logPatientSessions[0]?.postHdWeightKg}
                       existing={formMode === 'new' ? null : logPatientSessions.find((s) => s.id === formMode) ?? null}
+                      enrollment={logEnrollment}
+                      completedStudyDays={logPatientSessions
+                        .filter((x) => x.id !== formMode && x.postHdWeightKg != null && x.studyDay != null)
+                        .map((x) => x.studyDay as number)}
                       onSaved={(draft) => handleSaveSession(draft)}
                       onCancel={() => setFormMode('closed')}
                     />
@@ -898,24 +923,93 @@ export function ThesisFormPage() {
 
       <section className="np-card np-fade" style={{ animationDelay: '.3s' }}>
         <div className="np-head">
-          <h2>Post-HD LUS by session number</h2>
-          <span className="np-small">Aligned by each patient's 1st, 2nd, 3rd… session, not calendar date</span>
+          <h2>مقایسه گروه شاهد و مداخله بر اساس روز مطالعه</h2>
+          <span className="np-small">میانگین نمره LUS (۰–۳۶) در روزهای ۱، ۱۵، ۳۰، ۴۵ و ۶۰ — خط پر: بعد از دیالیز، خط‌چین: قبل از دیالیز</span>
         </div>
-        {trend.length < 2 ? (
-          <span className="np-small">Need at least two session numbers with data to plot a trend.</span>
+        {!hasDayTrend ? (
+          <span className="np-small">هنوز جلسه‌ی کاملی با «روز مطالعه» ثبت نشده است.</span>
         ) : (
-          <div style={{ width: '100%', height: 300 }}>
-            <ResponsiveContainer>
-              <LineChart data={trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="sessionIndex" tick={{ fontSize: 11 }} label={{ value: 'Session #', position: 'insideBottom', offset: -4, fontSize: 11 }} />
-                <YAxis domain={[0, 36]} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="group1Mean" name={GROUP_LABELS.group1_standard} stroke="var(--text-muted)" strokeWidth={2} connectNulls />
-                <Line type="monotone" dataKey="group2Mean" name={GROUP_LABELS.group2_lus_guided} stroke="var(--accent)" strokeWidth={2} connectNulls />
-              </LineChart>
-            </ResponsiveContainer>
+          <>
+            <div style={{ width: '100%', height: 300 }} dir="ltr">
+              <ResponsiveContainer>
+                <LineChart data={dayTrend} margin={{ top: 8, right: 12, left: -12, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="day" tick={{ fontSize: 11 }} tickFormatter={(d: number) => `Day ${d}`} />
+                  <YAxis domain={[0, 'auto']} tick={{ fontSize: 11 }} allowDecimals={false} />
+                  <Tooltip labelFormatter={(d) => `Day ${d}`} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="g1Post" name="Control · post-HD" stroke="#8a97ab" strokeWidth={2.5} connectNulls dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="g2Post" name="Intervention · post-HD" stroke="#111" strokeWidth={2.5} connectNulls dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="g1Pre" name="Control · pre-HD" stroke="#8a97ab" strokeDasharray="5 4" connectNulls dot={false} />
+                  <Line type="monotone" dataKey="g2Pre" name="Intervention · pre-HD" stroke="#111" strokeDasharray="5 4" connectNulls dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>روز</th>
+                    <th>شاهد (n)</th>
+                    <th>مداخله (n)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dayTrend.map((p) => (
+                    <tr key={p.day}>
+                      <td>{p.day}</td>
+                      <td>
+                        {fmt(p.g1Pre)} → {fmt(p.g1Post)} ({p.g1N})
+                      </td>
+                      <td>
+                        {fmt(p.g2Pre)} → {fmt(p.g2Post)} ({p.g2N})
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="np-card np-fade" style={{ animationDelay: '.32s' }}>
+        <div className="np-head">
+          <h2>زمان‌بندی سونوگرافی‌های بعدی</h2>
+          <span className="np-small">روز ۱ = تاریخ ثبت‌نام؛ ✓ = جلسه‌ی کامل ثبت شده</span>
+        </div>
+        {schedule.length === 0 ? (
+          <span className="np-small">بیمار فعالی در مطالعه ثبت‌نام نشده است.</span>
+        ) : (
+          <div className="lusw-schedule">
+            {schedule.map(({ e, name, done, next }) => (
+              <div key={e.id} className="lusw-sched-row">
+                <div className="lusw-sched-head">
+                  <Link to={`/patients/${e.patientId}`}>{name}</Link>
+                  <span className={e.studyGroup === 'group2_lus_guided' ? 'lusw-badge lusw-badge--ok' : 'lusw-badge'}>
+                    {e.studyGroup === 'group2_lus_guided' ? 'مداخله' : 'شاهد'}
+                  </span>
+                </div>
+                <div className="lusw-sched-days">
+                  {STUDY_DAYS.map((d) => {
+                    const date = studyDayDate(e.enrollmentDate, d)
+                    const isDone = done.includes(d)
+                    const overdue = !isDone && date < todayIso
+                    return (
+                      <span key={d} className={`lusw-day${isDone ? ' lusw-day--done' : ''}${overdue ? ' lusw-day--late' : ''}${next?.day === d ? ' lusw-day--next' : ''}`}>
+                        <b>{isDone ? '✓' : d}</b>
+                        <small>{toShamsi(date)}</small>
+                      </span>
+                    )
+                  })}
+                </div>
+                <span className="np-small">
+                  {next
+                    ? `نوبت بعد: روز ${next.day} — ${toShamsi(next.date)}${next.overdue ? ' (عقب افتاده)' : next.daysLeft === 0 ? ' (امروز)' : ` (${next.daysLeft} روز دیگر)`}`
+                    : 'هر ۵ نقطه‌ی زمانی کامل شده'}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </section>
@@ -981,6 +1075,56 @@ export function ThesisFormPage() {
           </div>
         )}
       </section>
+
+      <section className="np-card np-fade" style={{ animationDelay: '.38s' }}>
+        <div className="np-head">
+          <h2>آرشیو (داده‌های قبل از شروع رسمی مطالعه)</h2>
+          <button type="button" className="link-button" onClick={() => setShowArchive((v) => !v)}>
+            {showArchive ? 'بستن' : `نمایش (${archived.length} جلسه)`}
+          </button>
+        </div>
+        <span className="np-small">
+          این جلسات پاک نشده‌اند؛ فقط از نمودارها، مقایسه‌ی گروه‌ها و خروجی CSV اصلی کنار گذاشته شده‌اند.
+        </span>
+        {showArchive && archived.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => exportSessionsCsv(archived, new Map(), new Map())}
+            >
+              Export archive CSV
+            </button>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Patient</th>
+                    <th>Date</th>
+                    <th>Pre/Post LUS</th>
+                    <th>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {archived.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <Link to={`/patients/${s.patientId}`}>{s.patientName ?? '—'}</Link>
+                      </td>
+                      <td>{toShamsi(s.sessionDate)}</td>
+                      <td>
+                        {s.preLusTotal ?? '—'} → {s.postLusTotal ?? '—'}
+                      </td>
+                      <td>{s.archiveLabel ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   )
 }
+

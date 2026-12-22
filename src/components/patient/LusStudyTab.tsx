@@ -203,6 +203,10 @@ export function LusStudyTab({ patientId, patient }: Props) {
               defaultTargetWeightKg={sessions[0]?.targetWeightKg ?? patient.weight}
               previousPostHdWeightKg={sessions[0]?.postHdWeightKg}
               existing={formMode === 'new' ? null : sessions.find((s) => s.id === formMode) ?? null}
+              enrollment={enrollment}
+              completedStudyDays={sessions
+                .filter((x) => x.id !== formMode && x.postHdWeightKg != null && x.studyDay != null)
+                .map((x) => x.studyDay as number)}
               onSaved={(draft) => handleSaveSession(draft)}
               onCancel={() => setFormMode('closed')}
             />

@@ -157,6 +157,7 @@ const SESSION_EXTRA_FIELDS = [
   ['bpGatePassed', 'bp_gate_passed'],
   ['adjustmentImplemented', 'adjustment_implemented'],
   ['interdialyticIntervalHours', 'interdialytic_interval_hours'],
+  ['hdStartTime', 'hd_start_time'],
   ['longInterdialyticInterval', 'long_interdialytic_interval'],
   ['currentRespInfection', 'current_resp_infection'],
   ['fever', 'fever'],
@@ -447,15 +448,41 @@ export async function listLusStudySessionsForPatient(patientId: string): Promise
     .from('lus_study_sessions')
     .select(SESSION_SELECT)
     .eq('patient_id', patientId)
+    .eq('archived', false)
     .order('session_date', { ascending: false })
   if (error) throw error
   return (data as unknown as SessionRow[]).map(sessionToDomain)
 }
 
+// Active study data only; archived (pre-randomization / pilot) sessions are
+// listed separately by listArchivedLusStudySessions.
 export async function listAllLusStudySessions(): Promise<LusStudySessionWithPatient[]> {
-  const { data, error } = await supabase.from('lus_study_sessions').select(SESSION_SELECT).order('session_date', { ascending: false })
+  const { data, error } = await supabase
+    .from('lus_study_sessions')
+    .select(SESSION_SELECT)
+    .eq('archived', false)
+    .order('session_date', { ascending: false })
   if (error) throw error
   return (data as unknown as SessionRow[]).map(sessionToDomain)
+}
+
+export interface ArchivedLusSession extends LusStudySessionWithPatient {
+  archivedAt: string | null
+  archiveLabel: string | null
+}
+
+export async function listArchivedLusStudySessions(): Promise<ArchivedLusSession[]> {
+  const { data, error } = await supabase
+    .from('lus_study_sessions')
+    .select(SESSION_SELECT)
+    .eq('archived', true)
+    .order('session_date', { ascending: false })
+  if (error) throw error
+  return (data as unknown as (SessionRow & { archived_at: string | null; archive_label: string | null })[]).map((r) => ({
+    ...sessionToDomain(r),
+    archivedAt: r.archived_at ?? null,
+    archiveLabel: r.archive_label ?? null,
+  }))
 }
 
 export async function addLusStudySession(draft: LusStudySessionDraft): Promise<LusStudySessionWithPatient> {
