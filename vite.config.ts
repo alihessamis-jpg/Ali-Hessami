@@ -92,7 +92,7 @@ export default defineConfig({
           },
         ],
       },
-      includeAssets: ['kidneys-logo.png'],
+      includeAssets: ['kidneys-logo.png', 'splash/splash-poster.jpg'],
       manifest: {
         name: 'Nephron — Pediatric Nephrology Workspace',
         short_name: 'Nephron',

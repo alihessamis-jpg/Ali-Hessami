@@ -35,6 +35,20 @@
         transition: opacity 280ms ease, visibility 280ms;
       }
       #splash.splash--out { opacity: 0; visibility: hidden; }
+      /* the owner's logo clip plays over the drawn splash; if it can't play
+         (Low Power Mode, offline, error) the drawn splash shows instead */
+      #splash .sp-video {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        object-fit: contain; background: transparent; opacity: 0; transition: opacity 200ms ease;
+      }
+      #splash.sp-video-on { background: linear-gradient(#f5f5f3, #f0efeb 50%, #e6e3dc); }
+      #splash.sp-video-on .sp-video { opacity: 1; }
+      #splash.sp-video-on .sp-row, #splash.sp-video-on .sp-wait { visibility: hidden; }
+      #splash .sp-skip {
+        position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); left: 50%; transform: translateX(-50%);
+        font-size: 12px; color: #7b8aa3; opacity: 0; transition: opacity 400ms ease 1.2s;
+      }
+      #splash.sp-video-on .sp-skip { opacity: .8; }
       .sp-row { display: flex; align-items: center; gap: 14px; }
       /* One 2.8s cycle, looped: dot drops → opens into the badge → kidneys
          draw → fill → drops run → everything folds back into the dot. */
@@ -149,6 +163,47 @@
         <span>Loading…</span>
       </div>
     </div>
+    <script>
+      // Logo clip on the boot splash: the full clip on the first launch of the
+      // day, the short logo reveal after that. Tap to skip. lib/splash.ts waits
+      // for window.__splashVideoDone before fading the splash out.
+      (function () {
+        var sp = document.getElementById('splash')
+        if (!sp) return
+        var done = function () {
+          if (window.__splashVideoDone) return
+          window.__splashVideoDone = true
+          window.dispatchEvent(new Event('splash-video-done'))
+        }
+        try {
+          var reduced = document.documentElement.classList.contains('force-reduced-motion') ||
+            (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+          if (reduced) return done()
+          var today = new Date().toDateString()
+          var full = true
+          try { full = localStorage.getItem('nephron-splash-full') !== today; localStorage.setItem('nephron-splash-full', today) } catch (e) {}
+          var v = document.createElement('video')
+          v.className = 'sp-video'
+          v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true
+          v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true')
+          v.poster = '/splash/splash-poster.jpg'
+          v.src = full ? '/splash/splash.mp4' : '/splash/splash-short.mp4'
+          var skip = document.createElement('div')
+          skip.className = 'sp-skip'
+          skip.textContent = 'برای رد شدن ضربه بزن'
+          sp.insertBefore(v, sp.firstChild)
+          sp.appendChild(skip)
+          v.addEventListener('playing', function () { sp.classList.add('sp-video-on') })
+          v.addEventListener('ended', done)
+          v.addEventListener('error', done)
+          sp.addEventListener('click', done)
+          // autoplay refused (e.g. Low Power Mode) or a slow network: don't hold the app
+          setTimeout(function () { if (v.paused || v.readyState < 2) { done(); sp.classList.remove('sp-video-on') } }, 1500)
+          setTimeout(done, 9000)
+          var p = v.play(); if (p && p.catch) p.catch(done)
+        } catch (e) { done() }
+      })()
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
