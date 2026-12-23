@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { HdRescanTimer, LusLungMap, LusStepHeader, type WizardStep } from './LusBedside'
+import { LusEligibilityQuiz, OneByOneQuiz, type OneByOneQuestion } from './LusOneByOne'
 import { nextTimePoint } from '../../lib/lusSchedule'
 import { buildLabel, forceAppUpdate } from '../../lib/appUpdate'
 import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
@@ -34,6 +35,7 @@ import type {
   LusGuidedDecision,
   LusImageQuality,
   LusStudyEnrollment,
+  LusStudyEnrollmentDraft,
   LusStudyGroup,
   LusStudySessionDraft,
   LusZoneScores,
@@ -63,6 +65,8 @@ interface Props {
   // update afterwards) but keep the form open on the next step.
   onSaved: (draft: LusStudySessionDraft, opts?: { keepOpen?: boolean }) => void | Promise<boolean | void>
   onCancel: () => void
+  // Saves the eligibility answers to the patient's enrollment (one-by-one check)
+  onSaveEnrollment?: (draft: LusStudyEnrollmentDraft) => Promise<boolean>
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -89,6 +93,19 @@ const INTRADIALYTIC_SYMPTOMS = [
 
 // Free-entry numeric/text fields added for the thesis protocol; kept in one
 // record so each one doesn't need its own useState pair.
+const COINTERVENTION_FA: Record<string, string> = {
+  'Antihypertensive started / stopped / dose changed': 'داروی ضدفشار شروع / قطع / تغییر دوز شده؟',
+  'Diuretic (furosemide) started / changed': 'diuretic (furosemide) شروع یا تغییر کرده؟',
+  'ESA (erythropoietin) dose changed': 'دوز ESA (erythropoietin) تغییر کرده؟',
+  'Dialysate Na or temperature changed': 'Na یا دمای dialysate تغییر کرده؟',
+  'Session duration changed': 'مدت جلسه‌ی دیالیز تغییر کرده؟',
+  'Sessions per week changed': 'تعداد جلسات در هفته تغییر کرده؟',
+  'Dialyzer / modality changed (HD ↔ HDF)': 'dialyzer یا modality (HD ↔ HDF) عوض شده؟',
+  'Diet / fluid-restriction counselling given': 'مشاوره‌ی رژیم / محدودیت مایعات داده شده؟',
+  'Albumin or blood transfusion': 'Albumin یا ترانسفوزیون خون گرفته؟',
+  'IV fluids or blood product outside dialysis': 'خارج از دیالیز IV fluid یا فرآورده‌ی خونی گرفته؟',
+}
+
 const EXTRA_TEXT_KEYS = [
   'studyDay',
   'lusOperator',
@@ -254,6 +271,7 @@ export function LusStudySessionForm({
   completedStudyDays,
   onSaved,
   onCancel,
+  onSaveEnrollment,
 }: Props) {
   const dialysisDuration = formatAge(yearsSince(dialysisStartDate))
   const patientSummary = [
@@ -722,6 +740,88 @@ export function LusStudySessionForm({
     }
   })()
 
+  // Step 1 is asked one question at a time: eligibility (once per patient),
+  // then the confounders for today, then the remaining cards.
+  const [phase0, setPhase0] = useState<'elig' | 'conf' | 'rest'>(() =>
+    existing ? 'rest' : enrollmentChecks && !enrollmentChecks.eligible ? 'elig' : 'conf'
+  )
+  const [confNo, setConfNo] = useState<Record<string, boolean>>({})
+  const confYesNo = (id: string, value: boolean, set: (v: boolean) => void) => ({
+    value: value ? true : confNo[id] ? false : null,
+    set: (v: boolean | string | null) => {
+      markDirty()
+      set(v === true)
+      setConfNo((p) => ({ ...p, [id]: v === false }))
+    },
+  })
+  const confounderQuestions: OneByOneQuestion[] = [
+    {
+      id: 'interval',
+      section: 'عوامل مخدوش‌کننده',
+      text: 'چند ساعت از پایان دیالیز قبلی گذشته؟',
+      hint: '۶۰ ساعت یا بیشتر = فاصله‌ی طولانی (B-lines بیشتر انتظار می‌رود)',
+      kind: 'number',
+      value: extra.interdialyticIntervalHours,
+      set: (v) => {
+        markDirty()
+        setX('interdialyticIntervalHours', String(v ?? ''))
+      },
+    },
+    {
+      id: 'machine',
+      section: 'عوامل مخدوش‌کننده',
+      text: 'شماره‌ی دستگاه دیالیز',
+      kind: 'text',
+      value: extra.dialysisMachine,
+      set: (v) => {
+        markDirty()
+        setX('dialysisMachine', String(v ?? ''))
+      },
+    },
+    {
+      id: 'resp',
+      section: 'عوامل مخدوش‌کننده',
+      text: 'الان عفونت تنفسی دارد؟ (سرفه، URTI، pneumonia)',
+      kind: 'yesno',
+      good: 'no',
+      ...confYesNo('resp', flags.currentRespInfection, (v) => setF('currentRespInfection', v)),
+    },
+    {
+      id: 'fever',
+      section: 'عوامل مخدوش‌کننده',
+      text: 'امروز تب (≥ 38 °C) دارد؟',
+      kind: 'yesno',
+      good: 'no',
+      ...confYesNo('fever', flags.fever, (v) => setF('fever', v)),
+    },
+    {
+      id: 'hosp',
+      section: 'از نقطه‌ی زمانی قبل',
+      text: 'از نوبت قبلی تا امروز بستری شده؟',
+      kind: 'yesno',
+      good: 'no',
+      ...confYesNo('hosp', flags.hospitalization, (v) => setF('hospitalization', v)),
+    },
+    {
+      id: 'extraHd',
+      section: 'از نقطه‌ی زمانی قبل',
+      text: 'دیالیز اضافه / اورژانسی برای حجم داشته؟',
+      kind: 'yesno',
+      good: 'no',
+      ...confYesNo('extraHd', flags.extraDialysisSession, (v) => setF('extraDialysisSession', v)),
+    },
+    ...LUS_COINTERVENTIONS.map<OneByOneQuestion>((c) => ({
+      id: `co:${c}`,
+      section: 'مداخلات همزمان (از نوبت قبل)',
+      text: COINTERVENTION_FA[c] ?? c,
+      kind: 'yesno',
+      good: 'no',
+      ...confYesNo(`co:${c}`, cointerventions.includes(c), (v) => {
+        if (v !== cointerventions.includes(c)) toggleCointervention(c)
+      }),
+    })),
+  ]
+
   const ufRateHigh = computed.ufRateMlKgH != null && computed.ufRateMlKgH > 13
   const safetyEvents = [
     intradialyticHypotension && 'افت فشار حین دیالیز (IDH)',
@@ -837,6 +937,44 @@ export function LusStudySessionForm({
           transition={{ duration: reduceMotion ? 0.1 : 0.28, ease: [0.22, 1, 0.36, 1] }}
         >
           {step === 0 && (
+            <div className="lusq-phases" dir="rtl">
+              {(
+                [
+                  ['elig', 'ورود به مطالعه'],
+                  ['conf', 'عوامل مخدوش‌کننده'],
+                  ['rest', 'معاینه و بقیه'],
+                ] as const
+              ).map(([k, label], i) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`lusq-phase${phase0 === k ? ' lusq-phase--on' : ''}`}
+                  onClick={() => setPhase0(k)}
+                  disabled={k === 'elig' && (!enrollment || !onSaveEnrollment)}
+                >
+                  {i + 1}. {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {step === 0 && phase0 === 'elig' && enrollment && onSaveEnrollment && (
+            <LusEligibilityQuiz enrollment={enrollment} onSave={onSaveEnrollment} onClose={() => setPhase0('conf')} />
+          )}
+          {step === 0 && phase0 === 'conf' && (
+            <div className="dash-card lusq-wrap">
+              <div className="dash-card-header">
+                <h3 className="dash-card-title">عوامل مخدوش‌کننده‌ی امروز — سؤال به سؤال</h3>
+              </div>
+              <OneByOneQuiz
+                questions={confounderQuestions}
+                onDone={() => {
+                  setPhase0('rest')
+                  void saveStep(0)
+                }}
+              />
+            </div>
+          )}
+          {step === 0 && phase0 === 'rest' && (
             <>
               <div className="dash-card lusw-elig" dir="rtl">
                 <div className="dash-card-header">
@@ -847,8 +985,13 @@ export function LusStudySessionForm({
                 ) : (
                   <>
                     <span className={enrollmentChecks.eligible ? 'lusw-badge lusw-badge--ok' : 'lusw-badge lusw-badge--warn'}>
-                      {enrollmentChecks.eligible ? 'واجد شرایط' : 'ثبت‌نام ناقص — Enrollment details را کامل کن'}
+                      {enrollmentChecks.eligible ? 'واجد شرایط' : 'ثبت‌نام ناقص — معیارها را سؤال به سؤال چک کن'}
                     </span>
+                    {onSaveEnrollment && (
+                      <button type="button" className="button-secondary lusq-recheck" onClick={() => setPhase0('elig')}>
+                        چک معیارهای ورود، سؤال به سؤال
+                      </button>
+                    )}
                     <ul className="lusw-checks">
                       <li className={enrollmentChecks.consent ? 'ok' : 'bad'}>رضایت‌نامه والدین</li>
                       <li className={enrollmentChecks.assent ? 'ok' : 'bad'}>رضایت کودک (assent)</li>

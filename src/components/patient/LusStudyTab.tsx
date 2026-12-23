@@ -210,6 +210,15 @@ export function LusStudyTab({ patientId, patient }: Props) {
                 .filter((x) => x.id !== formMode && x.postHdWeightKg != null && x.studyDay != null)
                 .map((x) => x.studyDay as number)}
               onSaved={(draft, opts) => handleSaveSession(draft, opts)}
+              onSaveEnrollment={async (d) => {
+                try {
+                  const updated = await updateLusStudyEnrollment(enrollment!.id, d)
+                  setEnrollment(updated)
+                  return true
+                } catch {
+                  return false
+                }
+              }}
               onCancel={() => setFormMode('closed')}
             />
             </div>
