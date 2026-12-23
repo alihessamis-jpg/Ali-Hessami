@@ -1033,6 +1033,7 @@ export function ThesisFormPage() {
                 defaultWeightKg={p.weight}
                 defaultTargetWeightKg={ps[0]?.targetWeightKg ?? p.weight}
                 previousPostHdWeightKg={ps[0]?.postHdWeightKg}
+                previousAntihypertensives={ps.find((x) => x.id !== t.sessionId)?.antihypertensives ?? null}
                 existing={t.sessionId ? ps.find((s) => s.id === t.sessionId) ?? null : null}
                 enrollment={enr}
                 completedStudyDays={ps

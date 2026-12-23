@@ -14572,3 +14572,61 @@ details.as-local-item summary {
   min-height: 44px;
   border-radius: 12px;
 }
+
+/* Antihypertensive regimen (several drugs, dose, frequency) */
+.lus-aht {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid #e6ebf2;
+  border-radius: 14px;
+  background: #fafbfd;
+}
+.lus-aht-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: baseline;
+}
+.lus-aht-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 74px 96px 40px;
+  gap: 6px;
+  align-items: center;
+}
+.lus-aht-row input,
+.lus-aht-row select {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+}
+.lus-aht-del {
+  min-height: 44px;
+  min-width: 40px;
+  border: 0;
+  background: transparent;
+  color: #c62828;
+  font-size: 22px;
+}
+.lus-aht-add {
+  min-height: 44px;
+  border-radius: 12px;
+}
+@media (max-width: 520px) {
+  .lus-aht-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 40px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #e0e5ee;
+  }
+  .lus-aht-drug {
+    grid-column: 1 / 4;
+  }
+  .lus-aht-del {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}

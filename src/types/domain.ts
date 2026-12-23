@@ -825,6 +825,15 @@ export interface LusStudyEnrollment {
   baselineLvh?: boolean | null
   baselinePulmonaryHtn?: boolean | null
 }
+// One antihypertensive the child takes at a time point (entered by the
+// clinician; the app does not suggest doses).
+export interface AntihypertensiveEntry {
+  drug: string
+  dose: string
+  unit: string
+  frequency: string
+}
+
 export type LusStudyEnrollmentDraft = Omit<LusStudyEnrollment, 'id'>
 
 export type DialysisModality = 'hd' | 'hdf'
@@ -1017,6 +1026,7 @@ export interface LusStudySession {
   fever?: boolean | null
   dialysisMachine?: string | null
   cointerventions: string[]
+  antihypertensives?: AntihypertensiveEntry[]
   dwDecidedBy?: string | null
   decisionMakerSawLus?: boolean | null
   clipsSaved?: boolean | null
