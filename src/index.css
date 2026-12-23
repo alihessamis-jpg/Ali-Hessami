@@ -14326,3 +14326,108 @@ details.as-local-item summary {
   background: #1f8a5b;
   border-color: #1f8a5b;
 }
+
+/* LUS bedside tabs: several patients open at once */
+.lusb-section {
+  scroll-margin-top: 8px;
+}
+.lusb-tabbar {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 6px 0;
+  background: inherit;
+}
+.lusb-tabbar::-webkit-scrollbar {
+  display: none;
+}
+.lusb-tab {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  border: 1px solid #d6dce6;
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+.lusb-tab > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: transparent;
+  color: #111;
+  border: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.lusb-tab small {
+  font-size: 11px;
+  color: #6b7a90;
+}
+.lusb-tab--on {
+  background: #111;
+  border-color: #111;
+}
+.lusb-tab--on > button:first-child,
+.lusb-tab--on small,
+.lusb-tab--on .lusb-close {
+  color: #fff;
+}
+.lusb-close {
+  min-width: 36px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #6b7a90;
+  font-size: 20px;
+}
+.lusb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8a97ab;
+  display: inline-block;
+}
+.lusb-dot--int {
+  background: #2e7d32;
+}
+.lusb-add {
+  flex: 0 0 auto;
+  min-height: 44px;
+  border-radius: 14px;
+  padding: 0 10px;
+  width: auto;
+}
+.lusb-unfinished {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+  font-size: 13px;
+  color: #52627a;
+}
+
+/* next wizard step: gently pulsing so it is obvious where to tap */
+.lusw-dot--next:not(.lusw-dot--done) {
+  border-color: #111;
+  animation: lusw-next-pulse 1.6s ease-in-out infinite;
+}
+@keyframes lusw-next-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(17, 17, 17, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lusw-dot--next:not(.lusw-dot--done) { animation: none; }
+}
+.lusw-saved {
+  color: #2e7d32;
+  font-size: 13px;
+  margin: 6px 0;
+}

@@ -59,7 +59,9 @@ interface Props {
   previousPostHdWeightKg?: number | null
   existing?: LusStudySessionWithPatient | null
   // Resolve to false when the server save failed (the on-device draft is kept).
-  onSaved: (draft: LusStudySessionDraft) => void | Promise<boolean | void>
+  // keepOpen: a per-step save — store the session (create the first time,
+  // update afterwards) but keep the form open on the next step.
+  onSaved: (draft: LusStudySessionDraft, opts?: { keepOpen?: boolean }) => void | Promise<boolean | void>
   onCancel: () => void
 }
 
@@ -261,11 +263,21 @@ export function LusStudySessionForm({
   ]
     .filter(Boolean)
     .join(' · ')
-  const draftKey = lusDraftKey(patientId, existing?.id)
+  // The on-device draft key follows the stored session: once a per-step save
+  // creates the session, the draft moves to that session's key.
+  const [draftKey, setDraftKey] = useState(() => lusDraftKey(patientId, existing?.id))
+  useEffect(() => {
+    const k = lusDraftKey(patientId, existing?.id)
+    if (k !== draftKey) {
+      clearLusDraft(draftKey)
+      setDraftKey(k)
+    }
+  }, [patientId, existing?.id, draftKey])
   const [restored] = useState(() => loadLusDraft<Partial<LusStudySessionWithPatient>>(draftKey))
   const init = (restored?.draft ?? existing) as Partial<LusStudySessionWithPatient> | null | undefined
   const dirtyRef = useRef(false)
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [savedAt, setSavedAt] = useState<string | null>(null)
 
   const [sessionDate, setSessionDate] = useState(init?.sessionDate ?? today())
   const [heightCm, setHeightCm] = useState(String(init?.heightCm ?? defaultHeightCm ?? ''))
@@ -636,6 +648,30 @@ export function LusStudySessionForm({
     setSaveState('idle')
   }
 
+  // Save this step to the server, then open the next step. If the network is
+  // down the data stays on the device and the wizard still moves on.
+  async function saveStep(next: number) {
+    if (saveState === 'saving') return
+    const draft = buildDraft()
+    saveLusDraft(draftKey, draft)
+    setSaveState('saving')
+    const ok = await onSaved(draft, { keepOpen: true })
+    if (ok === false) {
+      setSaveState('failed')
+    } else {
+      dirtyRef.current = false
+      setSaveState('saved')
+      setSavedAt(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))
+    }
+    if (next !== step) goTo(next)
+  }
+
+  function jumpTo(i: number) {
+    if (i === step) return
+    if (dirtyRef.current) void saveStep(i)
+    else goTo(i)
+  }
+
   function discardDraft() {
     clearLusDraft(draftKey)
     dirtyRef.current = false
@@ -782,7 +818,7 @@ export function LusStudySessionForm({
           </button>
         </div>
       )}
-      <LusStepHeader steps={wizardSteps} current={step} onJump={goTo} />
+      <LusStepHeader steps={wizardSteps} current={step} onJump={jumpTo} />
       <p className="lusw-build" dir="rtl">
         ذخیره خودکار روی دستگاه فعال است · نسخه {buildLabel()}{' '}
         <button type="button" className="lus-fill-zero" onClick={() => void forceAppUpdate()}>
@@ -1559,6 +1595,9 @@ export function LusStudySessionForm({
       </AnimatePresence>
 
       {missingMsg && <p className="form-error" dir="rtl">{missingMsg}</p>}
+      {saveState === 'saved' && savedAt && (
+        <p className="lusw-saved" dir="rtl">✓ ذخیره شد روی سرور — ساعت {savedAt}</p>
+      )}
       {saveState === 'failed' && (
         <p className="form-error" dir="rtl">
           ذخیره روی سرور انجام نشد (احتمالاً اینترنت قطع است). اطلاعات روی همین دستگاه محفوظ است — وقتی وصل شدی دوباره ذخیره کن.
@@ -1570,14 +1609,14 @@ export function LusStudySessionForm({
             → قبلی
           </button>
         )}
-        {step === 1 && (
-          <button type="submit" className="button-secondary" onClick={() => setSubmitIntent('pre')} disabled={saveState === 'saving'}>
-            ذخیره قبل از دیالیز
+        {step < 5 && (
+          <button type="button" className="button-secondary" onClick={() => void saveStep(step)} disabled={saveState === 'saving'}>
+            ذخیره
           </button>
         )}
         {step < 5 && (
-          <button type="button" onClick={() => goTo(step + 1)}>
-            بعدی ←
+          <button type="button" onClick={() => void saveStep(step + 1)} disabled={saveState === 'saving'}>
+            {saveState === 'saving' ? 'در حال ذخیره…' : 'ذخیره و مرحله بعد ←'}
           </button>
         )}
         <button type="button" className="button-secondary" onClick={onCancel}>
