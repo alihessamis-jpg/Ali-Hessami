@@ -99,7 +99,7 @@ export default defineConfig({
         description: 'Pediatric nephrology clinical workspace and study library.',
         start_url: '/',
         display: 'standalone',
-        background_color: '#eef3fb',
+        background_color: '#ffffff',
         theme_color: '#12357a',
         icons: [
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
