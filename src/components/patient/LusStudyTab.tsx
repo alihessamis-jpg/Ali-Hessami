@@ -81,16 +81,18 @@ export function LusStudyTab({ patientId, patient }: Props) {
     }
   }
 
-  async function handleSaveSession(draft: LusStudySessionDraft): Promise<boolean> {
+  async function handleSaveSession(draft: LusStudySessionDraft, opts?: { keepOpen?: boolean }): Promise<boolean> {
     try {
       if (formMode !== 'new' && formMode !== 'closed') {
         const updated = await updateLusStudySession(formMode, draft)
         setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+        if (!opts?.keepOpen) setFormMode('closed')
       } else {
         const created = await addLusStudySession(draft)
         setSessions((prev) => [created, ...prev])
+        // a per-step save keeps the form open, now editing the stored session
+        setFormMode(opts?.keepOpen ? created.id : 'closed')
       }
-      setFormMode('closed')
       return true
     } catch (err) {
       setError(describeError(err, 'Failed to save session — check your connection and try again'))
@@ -207,7 +209,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
               completedStudyDays={sessions
                 .filter((x) => x.id !== formMode && x.postHdWeightKg != null && x.studyDay != null)
                 .map((x) => x.studyDay as number)}
-              onSaved={(draft) => handleSaveSession(draft)}
+              onSaved={(draft, opts) => handleSaveSession(draft, opts)}
               onCancel={() => setFormMode('closed')}
             />
             </div>

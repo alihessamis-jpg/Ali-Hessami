@@ -497,16 +497,20 @@ export function ThesisFormPage() {
     }
   }
 
-  async function handleSaveSession(tab: BedsideTab, draft: LusStudySessionDraft): Promise<boolean> {
+  async function handleSaveSession(tab: BedsideTab, draft: LusStudySessionDraft, opts?: { keepOpen?: boolean }): Promise<boolean> {
     try {
-      if (tab.sessionId) {
-        const updated = await updateLusStudySession(tab.sessionId, draft)
+      // the tab may have got its session id from an earlier per-step save
+      const sessionId = tabsRef.current.find((t) => t.key === tab.key)?.sessionId ?? tab.sessionId
+      if (sessionId) {
+        const updated = await updateLusStudySession(sessionId, draft)
         setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
       } else {
         const created = await addLusStudySession(draft)
         setSessions((prev) => [created, ...prev])
+        tabsRef.current = tabsRef.current.map((t) => (t.key === tab.key ? { ...t, sessionId: created.id } : t))
+        setTabs((prev) => prev.map((t) => (t.key === tab.key ? { ...t, sessionId: created.id } : t)))
       }
-      closeTab(tab.key)
+      if (!opts?.keepOpen) closeTab(tab.key)
       return true
     } catch (err) {
       setError(describeError(err, 'Failed to save session — check your connection and try again'))
@@ -1034,7 +1038,7 @@ export function ThesisFormPage() {
                 completedStudyDays={ps
                   .filter((x) => x.id !== t.sessionId && x.postHdWeightKg != null && x.studyDay != null)
                   .map((x) => x.studyDay as number)}
-                onSaved={(draft) => handleSaveSession(t, draft)}
+                onSaved={(draft, opts) => handleSaveSession(t, draft, opts)}
                 onCancel={() => closeTab(t.key)}
               />
             </div>

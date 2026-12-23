@@ -14413,3 +14413,21 @@ details.as-local-item summary {
   font-size: 13px;
   color: #52627a;
 }
+
+/* next wizard step: gently pulsing so it is obvious where to tap */
+.lusw-dot--next:not(.lusw-dot--done) {
+  border-color: #111;
+  animation: lusw-next-pulse 1.6s ease-in-out infinite;
+}
+@keyframes lusw-next-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(17, 17, 17, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(17, 17, 17, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lusw-dot--next:not(.lusw-dot--done) { animation: none; }
+}
+.lusw-saved {
+  color: #2e7d32;
+  font-size: 13px;
+  margin: 6px 0;
+}

@@ -68,7 +68,7 @@ export function LusStepHeader({
             type="button"
             role="tab"
             aria-selected={i === current}
-            className={`lusw-dot${i === current ? ' lusw-dot--on' : ''}${s.done ? ' lusw-dot--done' : ''}`}
+            className={`lusw-dot${i === current ? ' lusw-dot--on' : ''}${s.done ? ' lusw-dot--done' : ''}${i === current + 1 ? ' lusw-dot--next' : ''}`}
             onClick={() => onJump(i)}
           >
             {s.done ? '✓' : i + 1}
