@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, Legend, XAxis, YAxis } from 'recharts'
 import {
@@ -21,8 +21,8 @@ import { downloadCsv } from '../lib/csvExport'
 import { matchesSearch } from '../lib/textFilter'
 import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/describeError'
-import { useCountUp } from '../hooks/useCountUp'
 import { LusStudySessionForm } from '../components/patient/LusStudySessionForm'
+import { LusAllocationPanel } from '../components/patient/LusAllocationPanel'
 import { HeroScene } from '../components/hero/HeroScene'
 import type { ArchivedLusSession, LusStudySessionWithPatient } from '../lib/api/lusStudy'
 import type { LusStudyEnrollment, LusStudyGroup, LusStudySessionDraft, Patient, PatientCareStatus } from '../types/domain'
@@ -225,7 +225,7 @@ function exportSessionsCsv(
   ]
   const rows = sessions.map((s) => [
     s.patientName ?? '',
-    GROUP_LABELS[groupByPatientId.get(s.patientId) as LusStudyGroup] ?? '',
+    GROUP_LABELS[groupByPatientId.get(s.patientId) as LusStudyGroup] ?? 'awaiting allocation',
     s.sessionDate,
     s.heightCm ?? '',
     s.bsaM2?.toFixed(2) ?? '',
@@ -388,7 +388,6 @@ export function ThesisFormPage() {
   const [search, setSearch] = useState('')
 
   const [enrollPatientId, setEnrollPatientId] = useState('')
-  const [enrollGroup, setEnrollGroup] = useState<LusStudyGroup>('group1_standard')
   const [enrollNotes, setEnrollNotes] = useState('')
   const [enrolling, setEnrolling] = useState(false)
   const [showNewPatientForm, setShowNewPatientForm] = useState(false)
@@ -443,7 +442,14 @@ export function ThesisFormPage() {
       .catch(() => setArchived([]))
   }, [])
 
-  const groupByPatientId = useMemo(() => new Map(enrollments.map((e) => [e.patientId, e.studyGroup])), [enrollments])
+  // allocated patients only — a child awaiting allocation is in no group yet
+  const groupByPatientId = useMemo(
+    () =>
+      new Map(
+        enrollments.filter((e) => e.studyGroup != null).map((e) => [e.patientId, e.studyGroup as LusStudyGroup] as const)
+      ),
+    [enrollments]
+  )
   const enrollmentByPatientId = useMemo(() => new Map(enrollments.map((e) => [e.patientId, e])), [enrollments])
   const patientsById = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients])
   const enrolledPatientIds = useMemo(() => new Set(enrollments.map((e) => e.patientId)), [enrollments])
@@ -482,7 +488,7 @@ export function ThesisFormPage() {
     try {
       const e = await enrollPatientInLusStudy({
         patientId: enrollPatientId,
-        studyGroup: enrollGroup,
+        studyGroup: null,
         enrollmentDate: new Date().toISOString().slice(0, 10),
         notes: enrollNotes || null,
       })
@@ -575,10 +581,17 @@ export function ThesisFormPage() {
   const lusBarMax = Math.max(1, ...[g1MeanPreLus, g1MeanPostLus, g2MeanPreLus, g2MeanPostLus].filter((v): v is number => v != null)) * 1.15
   const barPct = (v: number | null) => (v == null ? 0 : Math.min(100, Math.round((v / lusBarMax) * 100)))
 
-  const enrolledDisplay = useCountUp(enrollments.length)
-  const sessionsDisplay = useCountUp(sessions.length)
-  const g1MeanDisplay = useCountUp(g1MeanPostLus ?? 0)
-  const g2MeanDisplay = useCountUp(g2MeanPostLus ?? 0)
+  const heroStats = useMemo(() => {
+    const active = enrollments.filter((e) => (e.studyStatus ?? 'active') === 'active')
+    return {
+      pending: active.filter((e) => e.studyGroup == null).length,
+      g1: active.filter((e) => e.studyGroup === 'group1_standard').length,
+      g2: active.filter((e) => e.studyGroup === 'group2_lus_guided').length,
+      planned: active.length * STUDY_DAYS.length,
+      done: schedule.reduce((n, r) => n + new Set(r.done.filter((d) => (STUDY_DAYS as readonly number[]).includes(d))).size, 0),
+      dueToday: schedule.filter((r) => r.next && (r.next.overdue || r.next.daysLeft === 0)).length,
+    }
+  }, [enrollments, schedule])
 
   if (loading) return <NephronLoader />
 
@@ -591,60 +604,47 @@ export function ThesisFormPage() {
         Back
       </button>
 
-      <section className="np-hero th-hero np-fade">
-        <HeroScene scene="jga" page="thesis" className="hero-scene" />
-        <div className="hero-scrim" />
-        <div className="np-hrow">
-          <div className="np-txt">
+      <section className="np-hero th-hero np-fade" dir="rtl">
+        <div className="th-stage" aria-hidden="true">
+          <HeroScene scene="lus" page="thesis" className="hero-scene" />
+        </div>
+        <div className="np-hrow th-text">
+          <div className="np-txt th-txt">
             <span className="np-eyebrow" style={{ color: '#7FD4FF' }}>
-              THESIS DATA COLLECTION
+              پایان‌نامه · کارآزمایی بالینی
             </span>
-            <h1 style={{ lineHeight: 1.2 }}>LUS Volume-Assessment Study</h1>
+            <h1 style={{ lineHeight: 1.35 }}>تنظیم وزن خشک با سونوگرافی ریه و IVC</h1>
             <p className="np-sub">
-              Study-level view: every session across patients, and Group 1 vs Group 2. Log sessions from each
-              patient's own "LUS Study" tab.
+              کودکان تحت همودیالیز — سنجش پایه، تخصیص جفت همسان، سونوی قبل و بعد از دیالیز در روزهای ۱، ۱۵، ۳۰، ۴۵ و ۶۰
             </p>
           </div>
-          <svg className="np-art th-us" viewBox="0 0 350 120" fill="none" aria-hidden="true">
-            <defs>
-              <clipPath id="th-sec">
-                <path d="M175 6 70 116h210z" />
-              </clipPath>
-            </defs>
-            <path d="M175 6 70 116h210z" fill="#0E1E3E" />
-            <g clipPath="url(#th-sec)">
-              <path d="M90 40h170" stroke="#5E7BB0" strokeWidth={3} opacity={0.7} />
-              <path d="M95 62h160" stroke="#4A6496" strokeWidth={2} opacity={0.45} />
-              <path d="M150 40V120" stroke="#DCE8FF" strokeWidth={5} className="th-bline" />
-              <path d="M188 40V120" stroke="#DCE8FF" strokeWidth={5} className="th-bline" style={{ animationDelay: '.6s' }} />
-              <path d="M222 40V120" stroke="#DCE8FF" strokeWidth={5} className="th-bline" style={{ animationDelay: '1.2s' }} />
-              <path d="M175 6v114" stroke="#7FD4FF" strokeWidth={1.5} opacity={0.6} className="th-sweep" />
-            </g>
-            <text x="292" y="112" fill="#7F93B8" fontSize="10" fontFamily="Plus Jakarta Sans">
-              B-lines
-            </text>
-          </svg>
+        </div>
+        <div className="np-hstats th-hstats" style={{ '--n': 5 } as CSSProperties}>
+          <div>
+            <b>{heroStats.pending}</b>
+            <span>منتظر تخصیص</span>
+          </div>
+          <div>
+            <b>{heroStats.g1}</b>
+            <span>گروه شاهد</span>
+          </div>
+          <div>
+            <b>{heroStats.g2}</b>
+            <span>گروه مداخله</span>
+          </div>
+          <div>
+            <b>
+              {heroStats.done}
+              <small>/{heroStats.planned}</small>
+            </b>
+            <span>نقطه‌ی زمانی انجام‌شده</span>
+          </div>
+          <div className={heroStats.dueToday > 0 ? 'th-hstat-due' : ''}>
+            <b>{heroStats.dueToday}</b>
+            <span>سونوی امروز / عقب‌افتاده</span>
+          </div>
         </div>
       </section>
-
-      <div className="th-sgrid">
-        <div className="th-sbox np-fade" style={{ animationDelay: '.08s' }}>
-          <b>{Math.round(enrolledDisplay ?? 0)}</b>
-          <span className="np-small">Patients enrolled</span>
-        </div>
-        <div className="th-sbox np-fade" style={{ animationDelay: '.12s' }}>
-          <b>{Math.round(sessionsDisplay ?? 0)}</b>
-          <span className="np-small">Sessions logged</span>
-        </div>
-        <div className="th-sbox np-fade" style={{ animationDelay: '.16s' }}>
-          <b>{g1.length ? fmt(g1MeanDisplay) : '—'}</b>
-          <span className="np-small">Group 1 mean post-HD LUS</span>
-        </div>
-        <div className="th-sbox np-fade" style={{ animationDelay: '.2s' }}>
-          <b>{g2.length ? fmt(g2MeanDisplay) : '—'}</b>
-          <span className="np-small">Group 2 mean post-HD LUS</span>
-        </div>
-      </div>
 
       {error && <p className="form-error">{error}</p>}
 
@@ -848,25 +848,10 @@ export function ThesisFormPage() {
                     ))}
                   </select>
                 </div>
-                <span className="np-small" style={{ fontWeight: 600 }}>
-                  Study group
-                </span>
-                <div className="np-seg">
-                  <button
-                    type="button"
-                    className={enrollGroup === 'group1_standard' ? 'on' : ''}
-                    onClick={() => setEnrollGroup('group1_standard')}
-                  >
-                    Group 1 · Standard
-                  </button>
-                  <button
-                    type="button"
-                    className={enrollGroup === 'group2_lus_guided' ? 'on' : ''}
-                    onClick={() => setEnrollGroup('group2_lus_guided')}
-                  >
-                    Group 2 · LUS/IVC
-                  </button>
-                </div>
+                <p className="np-small" dir="rtl">
+                  گروه الان تعیین نمی‌شود: بعد از سنجش پایه (سونوی روز ۱ قبل و بعد از دیالیز) با جفت همسان و پاکت مهروموم در
+                  بخش «تخصیص بعد از سنجش پایه» تعیین می‌شود.
+                </p>
                 <div className="np-field">
                   <label htmlFor="th-enroll-notes">Notes</label>
                   <textarea
@@ -900,7 +885,7 @@ export function ThesisFormPage() {
                     <option value="">Choose a patient…</option>
                     {enrolledPatients.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({GROUP_LABELS[groupByPatientId.get(p.id) as LusStudyGroup]})
+                        {p.name} ({GROUP_LABELS[groupByPatientId.get(p.id) as LusStudyGroup] ?? 'منتظر تخصیص'})
                       </option>
                     ))}
                   </select>
@@ -938,6 +923,21 @@ export function ThesisFormPage() {
           </section>
         </div>
       </div>
+
+      <LusAllocationPanel
+        enrollments={enrollments}
+        patientsById={patientsById}
+        sessions={sessions}
+        onUpdate={async (e, d) => {
+          try {
+            const updated = await updateLusStudyEnrollment(e.id, d)
+            setEnrollments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+            return true
+          } catch {
+            return false
+          }
+        }}
+      />
 
       <section className="np-card np-fade lusb-section" ref={bedsideRef} style={{ animationDelay: '.28s' }} dir="rtl">
         <div className="np-head">
@@ -1121,8 +1121,16 @@ export function ThesisFormPage() {
               <div key={e.id} className="lusw-sched-row">
                 <div className="lusw-sched-head">
                   <Link to={`/patients/${e.patientId}`}>{name}</Link>
-                  <span className={e.studyGroup === 'group2_lus_guided' ? 'lusw-badge lusw-badge--ok' : 'lusw-badge'}>
-                    {e.studyGroup === 'group2_lus_guided' ? 'مداخله' : 'شاهد'}
+                  <span
+                    className={
+                      e.studyGroup === 'group2_lus_guided'
+                        ? 'lusw-badge lusw-badge--ok'
+                        : e.studyGroup == null
+                          ? 'lusw-badge lusw-badge--warn'
+                          : 'lusw-badge'
+                    }
+                  >
+                    {e.studyGroup === 'group2_lus_guided' ? 'مداخله' : e.studyGroup == null ? 'منتظر تخصیص' : 'شاهد'}
                   </span>
                 </div>
                 <div className="lusw-sched-days">

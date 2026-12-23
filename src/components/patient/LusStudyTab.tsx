@@ -35,7 +35,6 @@ export function LusStudyTab({ patientId, patient }: Props) {
   const [sessions, setSessions] = useState<LusStudySessionWithPatient[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [enrollGroup, setEnrollGroup] = useState<LusStudyGroup>('group1_standard')
   const [enrollNotes, setEnrollNotes] = useState('')
   const [enrolling, setEnrolling] = useState(false)
   const [formMode, setFormMode] = useState<'closed' | 'new' | string>('closed')
@@ -69,7 +68,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
     try {
       const e = await enrollPatientInLusStudy({
         patientId,
-        studyGroup: enrollGroup,
+        studyGroup: null,
         enrollmentDate: today(),
         notes: enrollNotes || null,
       })
@@ -121,17 +120,12 @@ export function LusStudyTab({ patientId, patient }: Props) {
             <h2 className="dash-card-title">Enroll in LUS volume-assessment study</h2>
           </div>
           <p className="patient-meta">
-            Randomize once per patient. Group 1 records LUS/IVC findings only (dry weight managed by standard of
-            care). Group 2 also uses LUS/IVC findings to guide dry weight, with a suggested decision shown for you
-            to confirm or override each session.
+            Group 1 records LUS/IVC findings only (dry weight managed by standard of care). Group 2 also uses LUS/IVC
+            findings to guide dry weight, with a suggested decision shown for you to confirm or override each session.
           </p>
-          <label>
-            Study group
-            <select value={enrollGroup} onChange={(e) => setEnrollGroup(e.target.value as LusStudyGroup)}>
-              <option value="group1_standard">{GROUP_LABELS.group1_standard}</option>
-              <option value="group2_lus_guided">{GROUP_LABELS.group2_lus_guided}</option>
-            </select>
-          </label>
+          <p className="patient-meta" dir="rtl">
+            گروه بعد از سنجش پایه (سونوی روز ۱) با جفت همسان و پاکت مهروموم در صفحه‌ی پایان‌نامه تعیین می‌شود.
+          </p>
           <label>
             Notes
             <textarea value={enrollNotes} onChange={(e) => setEnrollNotes(e.target.value)} placeholder="Consent, randomization reference, etc." />
@@ -147,7 +141,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
           <div className="calc-strip">
             <div>
               <span className="calc-label">Study group</span>
-              <span className="calc-value">{GROUP_LABELS[enrollment!.studyGroup]}</span>
+              <span className="calc-value">{enrollment!.studyGroup ? GROUP_LABELS[enrollment!.studyGroup] : 'در انتظار تخصیص'}</span>
             </div>
             <div>
               <span className="calc-label">Enrolled</span>

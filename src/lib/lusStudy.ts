@@ -154,9 +154,17 @@ export interface LusDecisionInput {
   // B-lines are not specific to fluid: an active respiratory infection or
   // fever makes the LUS score uninterpretable for dry-weight decisions.
   respiratoryInfectionOrFever?: boolean
-  // Kaysi protocol gate (end-session BP > 110/60, no IDH); null = unknown.
+  // Protocol BP gate (end-session SBP and DBP >= 50th percentile for age/sex,
+  // no IDH); null = unknown.
   bpGatePassed?: boolean | null
+  // Study day of this time point (1, 15, 30, 45, 60). Dry-weight reductions
+  // are protocol steps only on days 1 and 15 (Kaysi et al., NCT06296160);
+  // days 30-60 are observation. null/undefined = not set (no day limit).
+  studyDay?: number | null
 }
+
+// Time points at which the protocol may reduce the target weight.
+export const LUS_REDUCTION_DAYS = [1, 15] as const
 
 export interface LusDecisionSuggestion {
   decision: SuggestedLusDecision
@@ -187,6 +195,33 @@ export function suggestLusGuidedDecision(input: LusDecisionInput): LusDecisionSu
     }
   }
 
+  const congested = input.postLusTotal != null && input.postLusTotal >= LUS_CONGESTION_THRESHOLD
+  const ivcSmall = input.postIvcMaxBsa != null && input.postIvcMaxBsa < IVC_LOW_BSA_MM_M2
+
+  // No lung congestion + small IVC: an isolated small IVC right after
+  // ultrafiltration is expected (plasma refill lags) and IVC alone is not a
+  // reliable volume marker in children (Torterüe 2017; Hayes & Paglialonga
+  // 2019). The target weight is raised only when it comes with clinical signs
+  // of intravascular depletion (IDH, cramps, hypovolemia impression) --
+  // a post-HD IVC/aorta < 0.8 went with more symptomatic sessions in Haskin
+  // 2022. This safety step is allowed at any time point.
+  if (!congested && ivcSmall) {
+    if (unstable) {
+      return {
+        decision: 'increase',
+        reasons: [
+          `Post-HD LUS ${input.postLusTotal ?? '—'} < ${LUS_CONGESTION_THRESHOLD} with a small IVC and signs of hypovolemia (IDH / cramp / clinical impression) — raise the target weight one 1% step (physician confirms)`,
+        ],
+      }
+    }
+    return {
+      decision: 'no_change',
+      reasons: [
+        'Low LUS with a small IVC but no clinical sign of hypovolemia — an isolated small IVC after UF is not enough to raise the target weight; recheck pre-HD IVC at the next session',
+      ],
+    }
+  }
+
   if (unstable) {
     return {
       decision: 'review',
@@ -196,31 +231,31 @@ export function suggestLusGuidedDecision(input: LusDecisionInput): LusDecisionSu
     }
   }
 
-  const congested = input.postLusTotal != null && input.postLusTotal >= LUS_CONGESTION_THRESHOLD
-  const ivcSmall = input.postIvcMaxBsa != null && input.postIvcMaxBsa < IVC_LOW_BSA_MM_M2
-
-  if (congested && !ivcSmall && input.bpGatePassed === false) {
-    return {
-      decision: 'no_change',
-      reasons: ['LUS congested but protocol BP gate not passed (end-session SBP or DBP < 50th percentile for age/sex, or IDH) — no reduction this cycle'],
-    }
-  }
-  if (congested && !ivcSmall) {
-    return {
-      decision: 'decrease',
-      reasons: [`Post-HD LUS ${input.postLusTotal} ≥ ${LUS_CONGESTION_THRESHOLD} with IVC not small — residual interstitial congestion`],
-    }
-  }
   if (congested && ivcSmall) {
     return {
       decision: 'no_change',
       reasons: ['LUS elevated but IVC small (discordant) — hold dry weight this cycle, reassess sooner than usual'],
     }
   }
-  if (!congested && ivcSmall) {
+
+  if (congested) {
+    if (input.studyDay != null && !(LUS_REDUCTION_DAYS as readonly number[]).includes(input.studyDay)) {
+      return {
+        decision: 'no_change',
+        reasons: [
+          `Day ${input.studyDay} is an observation time point — protocol reductions are made only on days 1 and 15 (max two 1% steps); further changes only as standard care by the treating physician`,
+        ],
+      }
+    }
+    if (input.bpGatePassed === false) {
+      return {
+        decision: 'no_change',
+        reasons: ['LUS congested but protocol BP gate not passed (end-session SBP or DBP < 50th percentile for age/sex, or IDH) — no reduction this cycle'],
+      }
+    }
     return {
-      decision: 'increase',
-      reasons: ['Low LUS with a small IVC — possible early hypovolemia'],
+      decision: 'decrease',
+      reasons: [`Post-HD LUS ${input.postLusTotal} ≥ ${LUS_CONGESTION_THRESHOLD} with IVC not small — residual interstitial congestion`],
     }
   }
   return { decision: 'no_change', reasons: ['LUS and IVC both reassuring'] }
@@ -505,4 +540,77 @@ export function buildGroupTrendByStudyDay(
       g2N: num(b.map((s) => s.postLusTotal)).length,
     }
   })
+}
+
+// ---- Allocation after the baseline measurement (matched pairs, 1:1) ----
+// Children are paired on baseline post-HD LUS (>= 6 vs < 6), age band and
+// HD sessions per week; within each pair a sealed envelope decides who goes
+// to Group 2, the other goes to Group 1. An odd child left over is
+// allocated by simple randomization (its own envelope).
+
+export interface AllocationCandidate {
+  patientId: string
+  baselinePostLus: number | null
+  ageYears: number | null
+  sessionsPerWeek: number | null
+}
+
+export type LusStratum = 'LUS≥6' | 'LUS<6'
+
+export function lusStratum(postLus: number | null): LusStratum | null {
+  if (postLus == null) return null
+  return postLus >= LUS_CONGESTION_THRESHOLD ? 'LUS≥6' : 'LUS<6'
+}
+
+// Age bands used for matching: < 6, 6-11, >= 12 years.
+export function ageBand(ageYears: number | null): 0 | 1 | 2 | null {
+  if (ageYears == null) return null
+  return ageYears < 6 ? 0 : ageYears < 12 ? 1 : 2
+}
+
+function pairDistance(a: AllocationCandidate, b: AllocationCandidate): number {
+  let d = 0
+  if (lusStratum(a.baselinePostLus) !== lusStratum(b.baselinePostLus)) d += 100
+  const ba = ageBand(a.ageYears)
+  const bb = ageBand(b.ageYears)
+  d += ba == null || bb == null ? 15 : Math.abs(ba - bb) * 10
+  const sa = a.sessionsPerWeek
+  const sb = b.sessionsPerWeek
+  d += sa == null || sb == null ? 5 : Math.min(Math.abs(sa - sb), 2) * 5
+  if (a.ageYears != null && b.ageYears != null) d += Math.abs(a.ageYears - b.ageYears) * 0.1
+  return d
+}
+
+// Greedy closest-pair matching among children who have a baseline LUS.
+// Returns the pairs (best match first) and the child(ren) left unpaired.
+export function suggestMatchedPairs(candidates: AllocationCandidate[]): {
+  pairs: [AllocationCandidate, AllocationCandidate][]
+  unpaired: AllocationCandidate[]
+} {
+  const pool = candidates.filter((c) => c.baselinePostLus != null)
+  const pairs: [AllocationCandidate, AllocationCandidate][] = []
+  while (pool.length >= 2) {
+    let best: [number, number] = [0, 1]
+    let bestD = Infinity
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        const d = pairDistance(pool[i], pool[j])
+        if (d < bestD) {
+          bestD = d
+          best = [i, j]
+        }
+      }
+    }
+    const [i, j] = best
+    const b = pool.splice(j, 1)[0]
+    const a = pool.splice(i, 1)[0]
+    pairs.push([a, b])
+  }
+  return { pairs, unpaired: pool }
+}
+
+// Next free pair label (P1, P2, ...) given labels already used.
+export function nextPairLabel(used: (string | null | undefined)[]): string {
+  const nums = used.map((u) => /^P(\d+)$/.exec(u ?? '')?.[1]).filter(Boolean).map(Number)
+  return `P${(nums.length ? Math.max(...nums) : 0) + 1}`
 }
