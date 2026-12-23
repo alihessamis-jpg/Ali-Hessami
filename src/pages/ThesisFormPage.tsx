@@ -1039,6 +1039,15 @@ export function ThesisFormPage() {
                   .filter((x) => x.id !== t.sessionId && x.postHdWeightKg != null && x.studyDay != null)
                   .map((x) => x.studyDay as number)}
                 onSaved={(draft, opts) => handleSaveSession(t, draft, opts)}
+                onSaveEnrollment={async (d) => {
+                  try {
+                    const updated = await updateLusStudyEnrollment(enr.id, d)
+                    setEnrollments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+                    return true
+                  } catch {
+                    return false
+                  }
+                }}
                 onCancel={() => closeTab(t.key)}
               />
             </div>

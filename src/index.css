@@ -14431,3 +14431,144 @@ details.as-local-item summary {
   font-size: 13px;
   margin: 6px 0;
 }
+
+/* One-question-at-a-time bedside checks (eligibility, confounders) */
+.lusq-phases {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 10px;
+}
+.lusq-phases::-webkit-scrollbar {
+  display: none;
+}
+.lusq-phase {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid #d6dce6;
+  background: #fff;
+  color: #111;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.lusq-phase--on {
+  background: #111;
+  border-color: #111;
+  color: #fff;
+}
+.lusq-phase:disabled {
+  opacity: 0.45;
+}
+.lusq {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lusq-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #52627a;
+}
+.lusq-section {
+  font-weight: 600;
+}
+.lusq-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #e6ebf2;
+  overflow: hidden;
+}
+.lusq-bar i {
+  display: block;
+  height: 100%;
+  background: #111;
+  border-radius: 999px;
+}
+.lusq-card {
+  padding: 8px 2px 4px;
+}
+.lusq-text {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.8;
+  margin: 4px 0 6px;
+  color: #111;
+}
+.lusq-hint {
+  font-size: 13px;
+  color: #6b7a90;
+  margin: 0 0 8px;
+}
+.lusq-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.lusq-ans {
+  min-height: 64px;
+  border-radius: 16px;
+  border: 2px solid #d6dce6;
+  background: #fff;
+  color: #111;
+  font-size: 18px;
+  font-weight: 700;
+}
+.lusq-ans--on.lusq-ans--good {
+  background: #e8f5e9;
+  border-color: #2e7d32;
+  color: #1b5e20;
+}
+.lusq-ans--on.lusq-ans--bad {
+  background: #fdecea;
+  border-color: #c62828;
+  color: #8e1c1c;
+}
+.lusq-ans--on:not(.lusq-ans--good):not(.lusq-ans--bad) {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}
+.lusq-input {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lusq-input input {
+  min-height: 52px;
+  font-size: 18px;
+}
+.lusq-next {
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.lusq-nav {
+  display: flex;
+  min-height: 44px;
+}
+.lusq-nav button {
+  min-height: 44px;
+  border-radius: 12px;
+}
+.lusq-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.lusq-done-actions button {
+  flex: 1 1 140px;
+  min-height: 48px;
+  border-radius: 12px;
+}
+.lusq-recheck {
+  margin-top: 8px;
+  min-height: 44px;
+  border-radius: 12px;
+}
