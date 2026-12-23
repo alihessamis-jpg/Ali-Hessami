@@ -2,14 +2,25 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const BUILD_ID = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.VERCEL_GIT_COMMIT_SHA ?? 'dev').slice(0, 7)
+
 export default defineConfig({
   // Shown in the app so the owner can tell whether the phone runs the newest build.
   define: {
-    __BUILD_ID__: JSON.stringify(((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.VERCEL_GIT_COMMIT_SHA ?? 'dev').slice(0, 7)),
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   plugins: [
     react(),
+    // /version.json names the newest deployed build. It is never precached, so
+    // an installed iPhone app stuck on an old service worker can notice it is
+    // behind (src/lib/appUpdate.ts) and reload itself.
+    {
+      name: 'nephron-version-json',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID }) })
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       // The app shell is precached so Nephron opens with no network. Supabase
@@ -18,6 +29,7 @@ export default defineConfig({
       // Stored files (images/PDFs) and fonts are cached at runtime below.
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webp,woff2,json}'],
+        globIgnores: ['**/version.json'],
         navigateFallback: '/index.html',
         // the three.js / charts bundles are bigger than workbox's 2 MB
         // default -- without this they'd be skipped and the app couldn't

@@ -41,6 +41,32 @@ function fmt(n: number | null, digits = 1): string {
   return n == null ? '—' : n.toFixed(digits)
 }
 
+interface BedsideTab {
+  key: string
+  patientId: string
+  sessionId: string | null
+}
+
+const TABS_KEY = 'nephron.lusBedsideTabs'
+
+function loadTabs(): BedsideTab[] {
+  try {
+    const raw = window.localStorage.getItem(TABS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as BedsideTab[]) : []
+    return Array.isArray(parsed) ? parsed.filter((t) => t && typeof t.key === 'string' && typeof t.patientId === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveTabs(tabs: BedsideTab[]) {
+  try {
+    window.localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
+  } catch {
+    /* ignore */
+  }
+}
+
 const yn = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Yes' : 'No')
 const r = (v: number | null | undefined, d = 2) => (v == null ? '' : Number(v.toFixed(d)))
 
@@ -370,15 +396,37 @@ export function ThesisFormPage() {
   const [newPatientCareStatus, setNewPatientCareStatus] = useState<PatientCareStatus>('outpatient')
   const [creatingPatient, setCreatingPatient] = useState(false)
   const [logPatientId, setLogPatientId] = useState('')
-  const [formMode, setFormMode] = useState<'closed' | 'new' | string>('closed')
   const [showEnrollmentDetails, setShowEnrollmentDetails] = useState(false)
   const logSessionCardRef = useRef<HTMLDivElement>(null)
+  const bedsideRef = useRef<HTMLElement>(null)
+
+  // Several patients can be open at once (one tab each) — e.g. four children
+  // starting dialysis together: baseline data and scans for all of them, then
+  // the post-HD scans as each finishes. Open tabs survive a reload; what is
+  // typed in each tab is kept by the form's own on-device draft.
+  const [tabs, setTabs] = useState<BedsideTab[]>(() => loadTabs())
+  const [activeTab, setActiveTab] = useState<string | null>(() => loadTabs()[0]?.key ?? null)
+  useEffect(() => saveTabs(tabs), [tabs])
+
+  function openTab(patientId: string, sessionId: string | null) {
+    setError(null)
+    const key = `${patientId}:${sessionId ?? 'new'}`
+    setTabs((prev) => (prev.some((t) => t.key === key) ? prev : [...prev, { key, patientId, sessionId }]))
+    setActiveTab(key)
+    setLogPatientId(patientId)
+    window.setTimeout(() => bedsideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  function closeTab(key: string) {
+    const remaining = tabsRef.current.filter((t) => t.key !== key)
+    setTabs((prev) => prev.filter((t) => t.key !== key))
+    setActiveTab((cur) => (cur === key ? remaining[remaining.length - 1]?.key ?? null : cur))
+  }
 
   function handleEditSession(session: LusStudySessionWithPatient) {
-    setError(null)
-    setLogPatientId(session.patientId)
-    setFormMode(session.id)
-    logSessionCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    openTab(session.patientId, session.id)
   }
 
   useEffect(() => {
@@ -409,7 +457,6 @@ export function ThesisFormPage() {
   )
   const logPatient = logPatientId ? patientsById.get(logPatientId) : undefined
   const logEnrollment = logPatientId ? enrollments.find((e) => e.patientId === logPatientId) : undefined
-  const logPatientSessions = useMemo(() => sessions.filter((s) => s.patientId === logPatientId), [sessions, logPatientId])
 
   async function handleCreatePatient() {
     if (!newPatientName.trim()) return
@@ -450,16 +497,16 @@ export function ThesisFormPage() {
     }
   }
 
-  async function handleSaveSession(draft: LusStudySessionDraft): Promise<boolean> {
+  async function handleSaveSession(tab: BedsideTab, draft: LusStudySessionDraft): Promise<boolean> {
     try {
-      if (formMode !== 'new' && formMode !== 'closed') {
-        const updated = await updateLusStudySession(formMode, draft)
+      if (tab.sessionId) {
+        const updated = await updateLusStudySession(tab.sessionId, draft)
         setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
       } else {
         const created = await addLusStudySession(draft)
         setSessions((prev) => [created, ...prev])
       }
-      setFormMode('closed')
+      closeTab(tab.key)
       return true
     } catch (err) {
       setError(describeError(err, 'Failed to save session — check your connection and try again'))
@@ -844,10 +891,7 @@ export function ThesisFormPage() {
                   <select
                     id="th-log-patient"
                     value={logPatientId}
-                    onChange={(e) => {
-                      setLogPatientId(e.target.value)
-                      setFormMode('closed')
-                    }}
+                    onChange={(e) => setLogPatientId(e.target.value)}
                   >
                     <option value="">Choose a patient…</option>
                     {enrolledPatients.map((p) => (
@@ -880,46 +924,123 @@ export function ThesisFormPage() {
                     )}
                   </>
                 )}
-                {logPatient &&
-                  logEnrollment &&
-                  (formMode === 'closed' ? (
-                    <button
-                      type="button"
-                      className="np-btn"
-                      onClick={() => {
-                        setError(null)
-                        setFormMode('new')
-                      }}
-                    >
-                      Log new session
-                    </button>
-                  ) : (
-                    <LusStudySessionForm
-                      patientId={logPatient.id}
-                      studyGroup={logEnrollment.studyGroup}
-                      patientAge={logPatient.age}
-                      patientSex={logPatient.sex}
-                      patientDob={logPatient.dob}
-                      underlyingDisease={logPatient.underlyingDisease}
-                      dialysisStartDate={logPatient.dialysisStartDate}
-                      defaultHeightCm={logPatient.height}
-                      defaultWeightKg={logPatient.weight}
-                      defaultTargetWeightKg={logPatientSessions[0]?.targetWeightKg ?? logPatient.weight}
-                      previousPostHdWeightKg={logPatientSessions[0]?.postHdWeightKg}
-                      existing={formMode === 'new' ? null : logPatientSessions.find((s) => s.id === formMode) ?? null}
-                      enrollment={logEnrollment}
-                      completedStudyDays={logPatientSessions
-                        .filter((x) => x.id !== formMode && x.postHdWeightKg != null && x.studyDay != null)
-                        .map((x) => x.studyDay as number)}
-                      onSaved={(draft) => handleSaveSession(draft)}
-                      onCancel={() => setFormMode('closed')}
-                    />
-                  ))}
+                {logPatient && logEnrollment && (
+                  <button type="button" className="np-btn" onClick={() => openTab(logPatient.id, null)}>
+                    باز کردن فرم جلسه‌ی جدید در یک تب
+                  </button>
+                )}
               </>
             )}
           </section>
         </div>
       </div>
+
+      <section className="np-card np-fade lusb-section" ref={bedsideRef} style={{ animationDelay: '.28s' }} dir="rtl">
+        <div className="np-head">
+          <h2>بالین بیمار — فرم‌های باز</h2>
+          <span className="np-small">برای هر بیمار یک تب؛ بین تب‌ها جابه‌جا شو، چیزی پاک نمی‌شود</span>
+        </div>
+
+        <div className="lusb-tabbar" role="tablist">
+          {tabs.map((t) => {
+            const p = patientsById.get(t.patientId)
+            const g = groupByPatientId.get(t.patientId)
+            const firstName = (p?.name ?? '—').split(' ').slice(0, 2).join(' ')
+            return (
+              <div key={t.key} className={`lusb-tab${t.key === activeTab ? ' lusb-tab--on' : ''}`}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={t.key === activeTab}
+                  onClick={() => {
+                    setActiveTab(t.key)
+                    setLogPatientId(t.patientId)
+                  }}
+                >
+                  <i className={g === 'group2_lus_guided' ? 'lusb-dot lusb-dot--int' : 'lusb-dot'} />
+                  {firstName}
+                  <small>{t.sessionId ? 'ادامه' : 'جدید'}</small>
+                </button>
+                <button type="button" className="lusb-close" aria-label="بستن تب" onClick={() => closeTab(t.key)}>
+                  ×
+                </button>
+              </div>
+            )
+          })}
+          <select
+            className="lusb-add"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) openTab(e.target.value, null)
+            }}
+            aria-label="افزودن بیمار"
+          >
+            <option value="">+ بیمار</option>
+            {enrolledPatients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(() => {
+          const unfinished = sessions.filter(
+            (s) => s.postHdWeightKg == null && !tabs.some((t) => t.sessionId === s.id) && enrolledPatientIds.has(s.patientId)
+          )
+          return unfinished.length > 0 ? (
+            <div className="lusb-unfinished">
+              <span>جلسات ناتمام (منتظر سونوی بعد از دیالیز):</span>
+              {unfinished.map((s) => (
+                <button key={s.id} type="button" className="lusw-dot" onClick={() => openTab(s.patientId, s.id)}>
+                  {s.patientName ?? '—'} · {toShamsi(s.sessionDate)}
+                </button>
+              ))}
+            </div>
+          ) : null
+        })()}
+
+        {tabs.length === 0 && (
+          <span className="np-small">از «+ بیمار» یا از «Log a session» یک بیمار را باز کن.</span>
+        )}
+
+        {tabs.map((t) => {
+          const p = patientsById.get(t.patientId)
+          const enr = enrollments.find((e) => e.patientId === t.patientId)
+          if (!p || !enr) {
+            return t.key === activeTab ? (
+              <p key={t.key} className="np-small">
+                این بیمار دیگر در مطالعه ثبت‌نام ندارد — تب را ببند.
+              </p>
+            ) : null
+          }
+          const ps = sessions.filter((s) => s.patientId === t.patientId)
+          return (
+            <div key={t.key} hidden={t.key !== activeTab}>
+              <LusStudySessionForm
+                patientId={p.id}
+                studyGroup={enr.studyGroup}
+                patientAge={p.age}
+                patientSex={p.sex}
+                patientDob={p.dob}
+                underlyingDisease={p.underlyingDisease}
+                dialysisStartDate={p.dialysisStartDate}
+                defaultHeightCm={p.height}
+                defaultWeightKg={p.weight}
+                defaultTargetWeightKg={ps[0]?.targetWeightKg ?? p.weight}
+                previousPostHdWeightKg={ps[0]?.postHdWeightKg}
+                existing={t.sessionId ? ps.find((s) => s.id === t.sessionId) ?? null : null}
+                enrollment={enr}
+                completedStudyDays={ps
+                  .filter((x) => x.id !== t.sessionId && x.postHdWeightKg != null && x.studyDay != null)
+                  .map((x) => x.studyDay as number)}
+                onSaved={(draft) => handleSaveSession(t, draft)}
+                onCancel={() => closeTab(t.key)}
+              />
+            </div>
+          )
+        })}
+      </section>
 
       <section className="np-card np-fade" style={{ animationDelay: '.3s' }}>
         <div className="np-head">

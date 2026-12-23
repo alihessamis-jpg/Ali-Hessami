@@ -6,7 +6,31 @@
 
 import { registerSW } from 'virtual:pwa-register'
 
+// Second safety net: compare this build with /version.json (never cached). If
+// the server has a newer build, drop the cached shell and reload — at most once
+// per new build, so a bad network can't cause a reload loop. Offline drafts and
+// queued notes live in localStorage/IndexedDB and are kept.
+async function checkServerVersion(): Promise<void> {
+  if (__BUILD_ID__ === 'dev' || !navigator.onLine) return
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return
+    const { build } = (await res.json()) as { build?: string }
+    if (!build || build === __BUILD_ID__) return
+    const tried = window.sessionStorage.getItem('nephron.forcedUpdateTo')
+    if (tried === build) return
+    window.sessionStorage.setItem('nephron.forcedUpdateTo', build)
+    await forceAppUpdate()
+  } catch {
+    // offline / transient
+  }
+}
+
 export function startAppUpdates(): void {
+  checkServerVersion()
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkServerVersion()
+  })
   if (!('serviceWorker' in navigator)) return
   registerSW({
     immediate: true,
