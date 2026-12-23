@@ -14631,35 +14631,145 @@ details.as-local-item summary {
   }
 }
 
-/* Thesis hero: 3D LUS/IVC scene in its own stage, Persian text + stats.
-   Phone: text / scene / stats stacked. Wide: scene left, text + stats right. */
+/* Thesis hero: 3D lungs (WebGL) + B-mode/IVC panel in a stage, English
+   motion-graphic title, Persian stats. Phone: title / stage / stats stacked.
+   Wide: title + stats on the left, stage on the right. */
 .th-hero {
   display: grid;
   grid-template-areas: 'text' 'stage' 'stats';
   gap: 12px;
   background:
-    radial-gradient(120% 90% at 20% 40%, #163a7d 0%, rgba(22, 58, 125, 0) 60%),
+    radial-gradient(90% 80% at 75% 45%, #1b4290 0%, rgba(27, 66, 144, 0) 60%),
     linear-gradient(160deg, #0a2352, #050f24);
 }
 .np-hero > .th-stage {
   grid-area: stage;
   position: relative;
   z-index: 1;
-  height: 180px;
-  margin: -4px -8px;
+  height: 230px;
+  margin: -6px -8px 0;
 }
 .th-stage .hero-scene {
   position: absolute;
   inset: 0;
 }
+.th-lungs {
+  position: absolute;
+  inset: 0 42% 0 0;
+}
+.th-panel {
+  position: absolute;
+  inset: 0 0 0 58%;
+}
+.th-credit {
+  position: absolute;
+  left: 8px;
+  bottom: 0;
+  font-size: 9px;
+  color: rgba(169, 198, 255, 0.55);
+  direction: ltr;
+}
 .th-text {
   grid-area: text;
 }
-.th-txt {
-  text-align: right;
+.th-titlebox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
 }
-.th-hero h1 {
-  font-size: 21px;
+.th-eyebrow {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #7fd4ff;
+}
+.th-title {
+  position: relative;
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
+  font-size: clamp(30px, 8.4vw, 46px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: #fff;
+  overflow: hidden;
+  padding-bottom: 4px;
+}
+.th-line {
+  display: block;
+}
+.th-word {
+  display: inline-block;
+  margin-right: 0.24em;
+}
+.th-line--grad .th-word {
+  background: linear-gradient(100deg, #7fd4ff 0%, #c9e8ff 30%, #ffb3c4 55%, #7fd4ff 80%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: th-shimmer 7s linear infinite;
+}
+@keyframes th-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+/* an ultrasound sweep crossing the title every few seconds */
+.th-scanline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -20%;
+  width: 18%;
+  background: linear-gradient(90deg, rgba(127, 212, 255, 0), rgba(127, 212, 255, 0.28), rgba(127, 212, 255, 0));
+  mix-blend-mode: screen;
+  animation: th-sweep 6s cubic-bezier(0.45, 0, 0.2, 1) 1.4s infinite;
+  pointer-events: none;
+}
+@keyframes th-sweep {
+  0% {
+    left: -20%;
+  }
+  45%,
+  100% {
+    left: 110%;
+  }
+}
+.th-sub {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #c9daf8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.th-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.th-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(127, 212, 255, 0.35);
+  background: rgba(127, 212, 255, 0.08);
+  color: #cfe9ff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .th-line--grad .th-word,
+  .th-scanline {
+    animation: none;
+  }
+  .th-scanline {
+    display: none;
+  }
 }
 .th-hstats {
   grid-area: stats;
@@ -14695,23 +14805,18 @@ details.as-local-item summary {
 }
 @media (min-width: 760px) {
   .th-hero {
-    grid-template-areas: 'stage text' 'stage stats';
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas: 'text stage' 'stats stage';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
     grid-template-rows: 1fr auto;
-    min-height: 280px;
-    direction: ltr;
+    min-height: 320px;
   }
   .np-hero > .th-stage {
     height: auto;
-    min-height: 240px;
-    margin: -10px 0 -10px -10px;
+    min-height: 280px;
+    margin: -10px -10px -10px 0;
   }
-  .th-text,
-  .th-hstats {
-    direction: rtl;
-  }
-  .th-hero h1 {
-    font-size: 26px;
+  .th-title {
+    font-size: 48px;
   }
 }
 

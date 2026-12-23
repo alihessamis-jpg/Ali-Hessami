@@ -23,7 +23,7 @@ import { toShamsi } from '../lib/shamsi'
 import { describeError } from '../lib/describeError'
 import { LusStudySessionForm } from '../components/patient/LusStudySessionForm'
 import { LusAllocationPanel } from '../components/patient/LusAllocationPanel'
-import { HeroScene } from '../components/hero/HeroScene'
+import { ThesisHeroStage, ThesisHeroTitle } from '../components/hero/ThesisHeroVisual'
 import type { ArchivedLusSession, LusStudySessionWithPatient } from '../lib/api/lusStudy'
 import type { LusStudyEnrollment, LusStudyGroup, LusStudySessionDraft, Patient, PatientCareStatus } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
@@ -604,20 +604,10 @@ export function ThesisFormPage() {
         Back
       </button>
 
-      <section className="np-hero th-hero np-fade" dir="rtl">
-        <div className="th-stage" aria-hidden="true">
-          <HeroScene scene="lus" page="thesis" className="hero-scene" />
-        </div>
+      <section className="np-hero th-hero np-fade">
+        <ThesisHeroStage />
         <div className="np-hrow th-text">
-          <div className="np-txt th-txt">
-            <span className="np-eyebrow" style={{ color: '#7FD4FF' }}>
-              پایان‌نامه · کارآزمایی بالینی
-            </span>
-            <h1 style={{ lineHeight: 1.35 }}>تنظیم وزن خشک با سونوگرافی ریه و IVC</h1>
-            <p className="np-sub">
-              کودکان تحت همودیالیز — سنجش پایه، تخصیص جفت همسان، سونوی قبل و بعد از دیالیز در روزهای ۱، ۱۵، ۳۰، ۴۵ و ۶۰
-            </p>
-          </div>
+          <ThesisHeroTitle />
         </div>
         <div className="np-hstats th-hstats" style={{ '--n': 5 } as CSSProperties}>
           <div>

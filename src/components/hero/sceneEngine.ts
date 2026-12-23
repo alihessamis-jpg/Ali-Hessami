@@ -4,7 +4,7 @@
 // "clean" TypeScript. Types are loose (ctx: CanvasRenderingContext2D,
 // everything else number) to match the original's terseness.
 
-import { lusScene } from './lusScene'
+import { lusPanelScene, lusScene } from './lusScene'
 
 export type SceneId =
   | 'nephron'
@@ -27,6 +27,7 @@ export type SceneId =
   | 'peristalsis2'
   | 'kidney'
   | 'lus'
+  | 'lusPanel'
   | 'still'
 
 type Point = [number, number]
@@ -196,6 +197,7 @@ type Scene = (c: CanvasRenderingContext2D, w: number, h: number, t: number) => v
 
 export const SCENES: Record<SceneId, Scene> = {
   lus: lusScene,
+  lusPanel: lusPanelScene,
   nephron(c, w, h, t) {
     bg(c, w, h)
     const wd = h * 0.075
