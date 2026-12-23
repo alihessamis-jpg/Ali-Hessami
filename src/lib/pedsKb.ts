@@ -9,14 +9,15 @@ import * as C from '../../supabase/functions/_shared/peds-kb/calc.ts'
 export { C }
 
 // ------------------------------------------------------------------ source authority
-export type KbKind = 'center_protocol' | 'domestic_protocol' | 'pharmacopoeia' | 'guideline' | 'book'
-export const KB_KINDS: KbKind[] = ['center_protocol', 'domestic_protocol', 'pharmacopoeia', 'guideline', 'book']
+export type KbKind = 'center_protocol' | 'domestic_protocol' | 'pharmacopoeia' | 'guideline' | 'book' | 'conference'
+export const KB_KINDS: KbKind[] = ['center_protocol', 'domestic_protocol', 'pharmacopoeia', 'guideline', 'book', 'conference']
 export const KB_KIND_FA: Record<KbKind, string> = {
   center_protocol: 'پروتکل مرکز',
   domestic_protocol: 'پروتکل کشوری',
   pharmacopoeia: 'فارماکوپه ایران',
   guideline: 'گایدلاین',
   book: 'کتاب مرجع',
+  conference: 'اسلاید کنفرانس',
 }
 
 export interface KbHit {

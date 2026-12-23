@@ -5,7 +5,7 @@ import { searchKnowledgeBase } from '../../lib/api/pedsKb'
 import { groupByAuthority, KB_KIND_FA, KB_KINDS, pagesLabel, type KbHit, type KbKind } from '../../lib/pedsKb'
 import { errorText } from '../../lib/pedsKbForm'
 
-const TONE: Record<KbKind, string> = { center_protocol: 'dark', domestic_protocol: 'blue', pharmacopoeia: 'green', guideline: 'amber', book: '' }
+const TONE: Record<KbKind, string> = { center_protocol: 'dark', domestic_protocol: 'blue', pharmacopoeia: 'green', guideline: 'amber', book: '', conference: '' }
 
 /** **bold** markers from the server snippet → <b>. */
 function Snippet({ text }: { text: string }) {

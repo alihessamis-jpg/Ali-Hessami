@@ -21,11 +21,12 @@ import { BulkCardImportPanel } from '../components/library/BulkCardImportPanel'
 import { NoteBundleImportPanel } from '../components/library/NoteBundleImportPanel'
 import { BookSwitcher, type LibraryBookStats } from '../components/library/BookSwitcher'
 import { GuidelinesPanel } from '../components/library/GuidelinesPanel'
+import { ConferencesPanel } from '../components/library/ConferencesPanel'
 import type { BoardQuestion, BoardQuestionAttempt, LibraryBook, LibraryCard, LibraryChapter, ReadingLogEntry } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
 
-type LibraryTab = 'book' | 'topics' | 'guidelines' | 'highYield' | 'readiness'
-const URL_TABS: LibraryTab[] = ['topics', 'guidelines', 'highYield', 'readiness']
+type LibraryTab = 'book' | 'topics' | 'guidelines' | 'conferences' | 'highYield' | 'readiness'
+const URL_TABS: LibraryTab[] = ['topics', 'guidelines', 'conferences', 'highYield', 'readiness']
 
 const LAST_BOOK_KEY = 'np-library-last-book-id'
 
@@ -371,7 +372,9 @@ export function LibraryPage() {
               <input id="lib-q" placeholder={
                   tab === 'guidelines'
                     ? 'Search guidelines (e.g. AKI, VUR, CRRT)'
-                    : tab === 'topics'
+                    : tab === 'conferences'
+                      ? 'جستجو در کنفرانس‌ها…'
+                      : tab === 'topics'
                       ? 'جستجو در مباحث و key points…'
                       : 'Search chapters (e.g. RTA, nephrotic, transplant)'
                 } value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -382,6 +385,9 @@ export function LibraryPage() {
               </button>
               <button type="button" className={tab === 'guidelines' ? 'on' : ''} onClick={() => setTab('guidelines')}>
                 Guidelines
+              </button>
+              <button type="button" className={tab === 'conferences' ? 'on' : ''} onClick={() => setTab('conferences')}>
+                Conferences
               </button>
               <button type="button" className={tab === 'topics' ? 'on' : ''} onClick={() => setTab('topics')}>
                 My topics
@@ -432,6 +438,8 @@ export function LibraryPage() {
             <BoardReadinessPage embedded />
           ) : tab === 'guidelines' ? (
             <GuidelinesPanel search={search} />
+          ) : tab === 'conferences' ? (
+            <ConferencesPanel search={search} />
           ) : tab === 'book' && bookUnavailable ? (
             <div className="parts np-fade" style={{ animationDelay: '.16s' }}>
               <p className="empty-state">
