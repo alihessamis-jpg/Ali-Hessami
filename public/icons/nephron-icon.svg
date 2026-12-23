@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <radialGradient id="bg" cx="38%" cy="32%" r="85%">
+  <stop offset="0" stop-color="#1B3A8A"/><stop offset=".45" stop-color="#0D1F52"/><stop offset="1" stop-color="#050A1E"/>
+ </radialGradient>
+ <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+  <stop offset="0" stop-color="#FF5A6E" stop-opacity=".55"/><stop offset=".55" stop-color="#7B2CBF" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#FFE29A"/><stop offset=".5" stop-color="#FFB547"/><stop offset="1" stop-color="#E0892B"/>
+ </linearGradient>
+ <linearGradient id="tube" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFC861"/><stop offset=".45" stop-color="#4FD1FF"/><stop offset="1" stop-color="#2A7BFF"/>
+ </linearGradient>
+ <linearGradient id="petal" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#FF8A8A"/><stop offset="1" stop-color="#E0294A"/>
+ </linearGradient>
+ <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+  <feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+ </filter>
+ <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30"/></filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<circle cx="342" cy="175" r="1.6" fill="#FFD27A" opacity="0.62"/><circle cx="121" cy="592" r="2.2" fill="#FFD27A" opacity="0.29"/><circle cx="433" cy="262" r="3.6" fill="#FFD27A" opacity="0.62"/><circle cx="149" cy="245" r="1.6" fill="#ffffff" opacity="0.51"/><circle cx="78" cy="243" r="2.2" fill="#7FD3FF" opacity="0.44"/><circle cx="551" cy="580" r="2.2" fill="#FFD27A" opacity="0.51"/><circle cx="646" cy="389" r="1.6" fill="#ffffff" opacity="0.28"/><circle cx="229" cy="686" r="3.6" fill="#7FD3FF" opacity="0.46"/><circle cx="920" cy="379" r="2.2" fill="#FFD27A" opacity="0.56"/><circle cx="265" cy="584" r="3.6" fill="#7FD3FF" opacity="0.58"/><circle cx="308" cy="975" r="1.6" fill="#ffffff" opacity="0.44"/><circle cx="760" cy="177" r="3.6" fill="#7FD3FF" opacity="0.27"/><circle cx="674" cy="767" r="2.8" fill="#7FD3FF" opacity="0.56"/><circle cx="603" cy="589" r="3.6" fill="#FFD27A" opacity="0.63"/><circle cx="941" cy="487" r="1.6" fill="#FFD27A" opacity="0.58"/><circle cx="328" cy="587" r="3.6" fill="#7FD3FF" opacity="0.57"/><circle cx="885" cy="365" r="3.6" fill="#7FD3FF" opacity="0.33"/><circle cx="143" cy="87" r="2.8" fill="#FFD27A" opacity="0.58"/><circle cx="414" cy="914" r="3.6" fill="#FFD27A" opacity="0.32"/><circle cx="417" cy="298" r="2.2" fill="#7FD3FF" opacity="0.64"/><circle cx="298" cy="430" r="2.8" fill="#ffffff" opacity="0.65"/><circle cx="953" cy="175" r="2.2" fill="#FFD27A" opacity="0.35"/><circle cx="255" cy="498" r="2.2" fill="#7FD3FF" opacity="0.38"/><circle cx="170" cy="545" r="2.8" fill="#FFD27A" opacity="0.56"/><circle cx="527" cy="625" r="1.6" fill="#7FD3FF" opacity="0.65"/><circle cx="782" cy="873" r="3.6" fill="#7FD3FF" opacity="0.43"/><circle cx="130" cy="641" r="1.6" fill="#FFD27A" opacity="0.28"/><circle cx="231" cy="186" r="2.8" fill="#ffffff" opacity="0.27"/><circle cx="30" cy="176" r="1.6" fill="#7FD3FF" opacity="0.53"/><circle cx="98" cy="230" r="3.6" fill="#FFD27A" opacity="0.54"/><circle cx="951" cy="611" r="3.6" fill="#FFD27A" opacity="0.30"/><circle cx="500" cy="973" r="3.6" fill="#7FD3FF" opacity="0.39"/><circle cx="169" cy="753" r="2.8" fill="#7FD3FF" opacity="0.62"/><circle cx="186" cy="52" r="2.8" fill="#FFD27A" opacity="0.56"/><circle cx="911" cy="761" r="2.8" fill="#ffffff" opacity="0.64"/><circle cx="701" cy="282" r="2.8" fill="#FFD27A" opacity="0.41"/><circle cx="245" cy="552" r="2.8" fill="#ffffff" opacity="0.35"/><circle cx="812" cy="979" r="2.2" fill="#FFD27A" opacity="0.62"/><circle cx="743" cy="249" r="3.6" fill="#7FD3FF" opacity="0.58"/><circle cx="984" cy="792" r="3.6" fill="#7FD3FF" opacity="0.34"/><circle cx="613" cy="362" r="2.8" fill="#7FD3FF" opacity="0.29"/><circle cx="128" cy="483" r="2.8" fill="#FFD27A" opacity="0.47"/><circle cx="980" cy="618" r="1.6" fill="#7FD3FF" opacity="0.66"/><circle cx="362" cy="650" r="1.6" fill="#7FD3FF" opacity="0.60"/><circle cx="753" cy="491" r="2.2" fill="#7FD3FF" opacity="0.61"/><circle cx="351" cy="802" r="3.6" fill="#7FD3FF" opacity="0.43"/>
+<g transform="translate(-40 30)"><circle cx="400" cy="350" r="230" fill="url(#halo)"/>
+<!-- afferent / efferent arterioles -->
+<g fill="none" stroke-linecap="round" filter="url(#glow)">
+ <path d="M362,190 C340,110 280,70 230,-10" stroke="#FF4D63" stroke-width="20"/>
+ <path d="M430,190 C450,110 510,60 550,-20" stroke="#B23A8C" stroke-width="16"/>
+</g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+ <path d="M522.7,453.0 C578.7,488.0 640,420 660,480 C680,540 600,560 610,620 L610,850 C610,930 720,930 720,850 L720,600 C720,520 780,500 800,440 C820,380 760,330 800,280 C830,240 880,250 880,300 L880,1024" stroke="url(#tube)" stroke-width="38"/>
+ <path d="M508.0,478.7 A168,168 0 1 1 545.5,434.0" stroke="url(#gold)" stroke-width="32"/>
+</g>
+<g fill="none" stroke="url(#petal)" stroke-width="19" stroke-linecap="round" filter="url(#glow)">
+ <path d="M400.0,350.0 C350.0,238.1 450.0,238.1 400.0,350.0"/><path d="M400.0,350.0 C456.3,241.2 518.6,319.3 400.0,350.0"/><path d="M400.0,350.0 C520.2,326.2 497.9,423.6 400.0,350.0"/><path d="M400.0,350.0 C493.5,429.1 403.5,472.4 400.0,350.0"/><path d="M400.0,350.0 C396.5,472.4 306.5,429.1 400.0,350.0"/><path d="M400.0,350.0 C302.1,423.6 279.8,326.2 400.0,350.0"/><path d="M400.0,350.0 C281.4,319.3 343.7,241.2 400.0,350.0"/>
+</g>
+<g fill="none" stroke="#FFB0B8" stroke-width="9" stroke-linecap="round" opacity=".9">
+ <path d="M400.0,350.0 C396.1,274.7 461.3,306.1 400.0,350.0"/><path d="M400.0,350.0 C456.5,300.0 472.6,370.5 400.0,350.0"/><path d="M400.0,350.0 C474.3,363.0 429.2,419.5 400.0,350.0"/><path d="M400.0,350.0 C436.1,416.2 363.9,416.2 400.0,350.0"/><path d="M400.0,350.0 C370.8,419.5 325.7,363.0 400.0,350.0"/><path d="M400.0,350.0 C327.4,370.5 343.5,300.0 400.0,350.0"/><path d="M400.0,350.0 C338.7,306.1 403.9,274.7 400.0,350.0"/>
+</g>
+<circle cx="400" cy="350" r="16" fill="#FFE29A" filter="url(#glow)"/>
+<!-- tubule highlight -->
+<path d="M522.7,453.0 C578.7,488.0 640,420 660,480 C680,540 600,560 610,620 L610,850 C610,930 720,930 720,850 L720,600 C720,520 780,500 800,440 C820,380 760,330 800,280 C830,240 880,250 880,300 L880,1024" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</g></svg>
