@@ -16,6 +16,9 @@ export function LoginPage() {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [showPw, setShowPw] = useState(false)
+  // a Persian keyboard left on types ۱۲۳ / فارسی letters into the password
+  const nonLatinPw = /[^\x20-\x7E]/.test(password)
 
   if (session) return <Navigate to="/" replace />
 
@@ -25,12 +28,17 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       if (mode === 'sign-in') {
-        await signIn(email, password)
+        await signIn(email.trim(), password)
       } else {
-        await signUp(email, password)
+        await signUp(email.trim(), password)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      const msg = err instanceof Error ? err.message : 'Something went wrong'
+      setError(
+        /invalid login credentials/i.test(msg)
+          ? 'ایمیل یا رمز درست نیست. رمز را دستی تایپ کن (کیبورد انگلیسی، بدون حرف بزرگِ خودکار) و با دکمهٔ «نمایش» چکش کن.'
+          : msg,
+      )
     } finally {
       setSubmitting(false)
     }
@@ -72,22 +80,45 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </label>
             <label htmlFor="login-password">
               Password
+              <span style={{ position: 'relative', display: 'block' }}>
               <input
                 id="login-password"
-                type="password"
+                type={showPw ? 'text' : 'password'}
                 placeholder="••••••••"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                style={{ paddingInlineEnd: 76 }}
               />
+              <button
+                type="button"
+                className="login-forgot"
+                onClick={() => setShowPw((v) => !v)}
+                style={{ position: 'absolute', insetInlineEnd: 8, top: '50%', transform: 'translateY(-50%)', minHeight: 44, padding: '0 10px' }}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+              >
+                {showPw ? 'پنهان' : 'نمایش'}
+              </button>
+              </span>
             </label>
-            {error && <p className="form-error">{error}</p>}
+            {nonLatinPw && (
+              <p className="form-error" dir="rtl">
+                رمز حروف یا عدد فارسی دارد — کیبورد را انگلیسی کن.
+              </p>
+            )}
+            {error && <p className="form-error" dir="auto">{error}</p>}
             <button type="submit" className="login-go" disabled={submitting}>
               {submitting ? 'Please wait…' : mode === 'sign-in' ? 'Sign in' : 'Create account'}
             </button>
