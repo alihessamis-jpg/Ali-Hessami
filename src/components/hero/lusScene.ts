@@ -8,12 +8,12 @@ type Ctx = CanvasRenderingContext2D
 type V3 = [number, number, number]
 
 // Fixed demo scores for R1-R6, L1-L6 (0 = A-lines ... 3 = white lung).
-const DEMO_SCORES = [0, 1, 2, 1, 0, 3, 1, 0, 2, 1, 0, 1]
+export const DEMO_SCORES = [0, 1, 2, 1, 0, 3, 1, 0, 2, 1, 0, 1]
 // Zone positions on the chest: angle around the body axis (front = 0) and height.
 const ZONE_ANGLES = [0.42, 1.35, 2.35] // anterior, lateral, posterior (rad)
 const ZONE_ROWS = [-0.42, 0.3] // upper, lower
-const SCAN_SECONDS = 1.7
-const SCORE_COLORS = ['#59D49A', '#F2D45A', '#F2A04A', '#FF6B7A']
+export const SCAN_SECONDS = 1.7
+export const SCORE_COLORS = ['#59D49A', '#F2D45A', '#F2A04A', '#FF6B7A']
 
 function rand(seed: number) {
   let s = seed
@@ -42,6 +42,15 @@ function zoneList(): { side: 1 | -1; theta: number; v: number; label: string }[]
   return out
 }
 const ZONES = zoneList()
+export const ZONE_LABELS = ZONES.map((z) => z.label)
+
+// Shared scan clock: the 3D lungs and the 2D B-mode panel stay in step.
+export function scanState(t: number) {
+  const cycle = ZONES.length * SCAN_SECONDS + 2.5
+  const tc = t % cycle
+  const active = Math.min(ZONES.length - 1, Math.floor(tc / SCAN_SECONDS))
+  return { active, scanning: tc < ZONES.length * SCAN_SECONDS, frac: (tc % SCAN_SECONDS) / SCAN_SECONDS }
+}
 
 export function lusScene(c: Ctx, w: number, h: number, t: number) {
   background(c, w, h)
@@ -110,11 +119,7 @@ export function lusScene(c: Ctx, w: number, h: number, t: number) {
   })
 
   // -- zones and scan sequence --
-  const cycle = ZONES.length * SCAN_SECONDS + 2.5
-  const tc = t % cycle
-  const active = Math.min(ZONES.length - 1, Math.floor(tc / SCAN_SECONDS))
-  const scanning = tc < ZONES.length * SCAN_SECONDS
-  const frac = (tc % SCAN_SECONDS) / SCAN_SECONDS
+  const { active, scanning, frac } = scanState(t)
   let probeAt: [number, number] | null = null
   let activeScore = 0
   let activeLabel = ''
@@ -152,10 +157,25 @@ export function lusScene(c: Ctx, w: number, h: number, t: number) {
     c.fillText(`LUS ${total}/36`, cx, cy + R * 1.62)
   }
 
+  drawFan(c, w * 0.64, h * 0.07, Math.min(h * 0.6, w * 0.3), t, scanning, activeScore, activeLabel, probeAt, h)
+  drawIvc(c, w * 0.5, w * 0.92, h * 0.9, h, breath)
+}
+
+// B-mode fan for the zone being scanned: pleural line, A-lines (score 0),
+// B-lines (1-2) or white lung (3). Optional dashed cable to the probe spot.
+export function drawFan(
+  c: Ctx,
+  fx: number,
+  fy: number,
+  fr: number,
+  t: number,
+  scanning: boolean,
+  activeScore: number,
+  activeLabel: string,
+  probeAt: [number, number] | null,
+  h: number
+) {
   // -- ultrasound fan --
-  const fx = w * 0.64
-  const fy = h * 0.07
-  const fr = Math.min(h * 0.6, w * 0.3)
   const half = 0.6
   const ang0 = Math.PI / 2 - half
   const ang1 = Math.PI / 2 + half
@@ -247,10 +267,11 @@ export function lusScene(c: Ctx, w: number, h: number, t: number) {
     fy + fr + fs * 1.3
   )
 
+}
+
+// Breathing IVC with calipers between x0 and x1 at height iy.
+export function drawIvc(c: Ctx, ix0: number, ix1: number, iy: number, h: number, breath: number) {
   // -- IVC with calipers (breathing) --
-  const iy = h * 0.9
-  const ix0 = w * 0.5
-  const ix1 = w * 0.92
   const dia = h * (0.04 + 0.016 * breath)
   const tg = c.createLinearGradient(0, iy - dia, 0, iy + dia)
   tg.addColorStop(0, 'rgba(120,160,255,0.15)')
@@ -282,4 +303,12 @@ export function lusScene(c: Ctx, w: number, h: number, t: number) {
   c.font = `600 ${Math.max(9, h * 0.045)}px "Plus Jakarta Sans", sans-serif`
   c.textAlign = 'right'
   c.fillText('IVC', ix0 - 6, iy + 4)
+}
+
+// Right-hand panel next to the WebGL lungs: the fan and the IVC only.
+export function lusPanelScene(c: Ctx, w: number, h: number, t: number) {
+  const { active, scanning } = scanState(t)
+  const breath = Math.sin((t * Math.PI * 2) / 4.2)
+  drawFan(c, w * 0.52, h * 0.06, Math.min(h * 0.58, w * 0.46), t, scanning, DEMO_SCORES[active], ZONE_LABELS[active], null, h)
+  drawIvc(c, w * 0.2, w * 0.92, h * 0.9, h, breath)
 }
