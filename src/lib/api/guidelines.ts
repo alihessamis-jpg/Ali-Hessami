@@ -16,7 +16,7 @@ import { getAuthUser } from './authUser'
 import { bookToDomain, chapterToDomain, type BookRow, type ChapterRow } from './library'
 import { getGuidelinePdfSignedUrl, uploadGuidelinePdfFile } from '../storage'
 import { FN_URL, authHeaders } from './assistant'
-import type { GuidelineHighlight, LibraryBook, LibraryChapter } from '../../types/domain'
+import type { GuidelineHighlight, LibraryBook, LibraryBookKind, LibraryChapter } from '../../types/domain'
 
 export interface GuidelinePackageChapter {
   part_roman: string
@@ -58,10 +58,15 @@ export interface GuidelineWithChapters {
 }
 
 export async function listGuidelines(): Promise<GuidelineWithChapters[]> {
+  return listBooksOfKind('guideline')
+}
+
+/** Every library entry of one kind with its chapters' metadata (also used by Academy → Conferences). */
+export async function listBooksOfKind(kind: LibraryBookKind): Promise<GuidelineWithChapters[]> {
   const { data: books, error } = await supabase
     .from('library_books')
     .select('*')
-    .eq('kind', 'guideline')
+    .eq('kind', kind)
     .order('created_at')
   if (error) throw error
   const rows = (books ?? []) as BookRow[]

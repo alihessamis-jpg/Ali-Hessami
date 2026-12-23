@@ -373,7 +373,7 @@ export type AcademyCardDraft = Pick<AcademyCard, 'topicId' | 'kind' | 'sectionKe
 
 // --- Academy v2: Library (book) / Reader / Review -------------------------
 
-export type LibraryBookKind = 'book' | 'guideline' | 'center_protocol' | 'domestic_protocol' | 'pharmacopoeia'
+export type LibraryBookKind = 'book' | 'guideline' | 'center_protocol' | 'domestic_protocol' | 'pharmacopoeia' | 'conference'
 
 export interface GuidelineHighlight {
   label: string
@@ -391,7 +391,7 @@ export interface LibraryBook {
   editors: string[]
   totalPages?: number | null
   createdAt: string
-  /** 'guideline' rows live in Academy → Guidelines, not the book switcher. */
+  /** 'guideline' and 'conference' rows live in their own Academy tabs, not the book switcher. */
   kind?: LibraryBookKind
   slug?: string | null
   organization?: string | null
