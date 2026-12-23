@@ -1,5 +1,5 @@
 import { supabase } from '../supabaseClient'
-import type { LusStudyEnrollment, LusStudyEnrollmentDraft, LusStudySession, LusStudySessionDraft, LusZoneScores } from '../../types/domain'
+import type { AntihypertensiveEntry, LusStudyEnrollment, LusStudyEnrollmentDraft, LusStudySession, LusStudySessionDraft, LusZoneScores } from '../../types/domain'
 
 // Extra (non-core) columns, mapped generically camelCase <-> snake_case so
 // adding a study variable only means adding it here, in the type, and in
@@ -175,6 +175,7 @@ interface SessionRow {
   [key: string]: unknown
   intradialytic_symptoms?: string[] | null
   cointerventions?: string[] | null
+  antihypertensives?: AntihypertensiveEntry[] | null
   exclusion_reasons?: string[] | null
   id: string
   patient_id: string
@@ -289,6 +290,7 @@ function sessionToDomain(row: SessionRow): LusStudySessionWithPatient {
     ...(extra as Partial<LusStudySession>),
     intradialyticSymptoms: row.intradialytic_symptoms ?? [],
     cointerventions: row.cointerventions ?? [],
+    antihypertensives: row.antihypertensives ?? [],
     exclusionReasons: row.exclusion_reasons ?? [],
     id: row.id,
     patientId: row.patient_id,
@@ -379,6 +381,7 @@ function draftToColumns(draft: LusStudySessionDraft) {
     ...extra,
     intradialytic_symptoms: draft.intradialyticSymptoms ?? [],
     cointerventions: draft.cointerventions ?? [],
+    antihypertensives: draft.antihypertensives ?? [],
     exclusion_reasons: draft.exclusionReasons ?? [],
     patient_id: draft.patientId,
     session_date: draft.sessionDate,

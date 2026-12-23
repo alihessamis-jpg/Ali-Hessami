@@ -25,7 +25,14 @@ import {
   PRIMARY_EXCLUSION_LABELS,
   suggestedDryWeightStepKg,
 } from '../../lib/lusStudy'
-import { LUS_COINTERVENTIONS, LUS_INCLUSION_CRITERIA } from '../../lib/lusStudyEnrollment'
+import {
+  LUS_ANTIHYPERTENSIVE_DRUGS,
+  LUS_COINTERVENTIONS,
+  LUS_DOSE_FREQUENCIES,
+  LUS_DOSE_UNITS,
+  LUS_INCLUSION_CRITERIA,
+  regimenChanged,
+} from '../../lib/lusStudyEnrollment'
 import { formatAge, yearsSince } from '../../lib/patientAge'
 import { ageInMonths, ageInYears, heightForAgePercentile, normalizeSex, bp50thPercentileForAgeSex } from '../../lib/growth'
 import type { LusStudySessionWithPatient } from '../../lib/api/lusStudy'
@@ -34,6 +41,7 @@ import type {
   IvcImpression,
   LusGuidedDecision,
   LusImageQuality,
+  AntihypertensiveEntry,
   LusStudyEnrollment,
   LusStudyEnrollmentDraft,
   LusStudyGroup,
@@ -59,6 +67,8 @@ interface Props {
   defaultWeightKg?: number | null
   defaultTargetWeightKg?: number | null
   previousPostHdWeightKg?: number | null
+  // regimen at the previous time point — prefilled and used to flag a change
+  previousAntihypertensives?: AntihypertensiveEntry[] | null
   existing?: LusStudySessionWithPatient | null
   // Resolve to false when the server save failed (the on-device draft is kept).
   // keepOpen: a per-step save — store the session (create the first time,
@@ -266,6 +276,7 @@ export function LusStudySessionForm({
   defaultWeightKg,
   defaultTargetWeightKg,
   previousPostHdWeightKg,
+  previousAntihypertensives,
   existing,
   enrollment,
   completedStudyDays,
@@ -362,6 +373,25 @@ export function LusStudySessionForm({
   })
   const [intradialyticSymptoms, setIntradialyticSymptoms] = useState<string[]>(init?.intradialyticSymptoms ?? [])
   const [cointerventions, setCointerventions] = useState<string[]>(init?.cointerventions ?? [])
+  const [ahts, setAhts] = useState<AntihypertensiveEntry[]>(() => {
+    const own = init?.antihypertensives
+    if (own && own.length) return own
+    return (previousAntihypertensives ?? []).map((x) => ({ ...x }))
+  })
+  const ahtList = ahts.filter((x) => x.drug.trim())
+  const ahtChangedVsPrev =
+    previousAntihypertensives != null && previousAntihypertensives.length + ahtList.length > 0
+      ? regimenChanged(previousAntihypertensives, ahtList)
+      : null
+  // a regimen that differs from the previous time point is a co-intervention
+  useEffect(() => {
+    if (ahtChangedVsPrev === true && !flags.antihypertensiveChanged) setF('antihypertensiveChanged', true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahtChangedVsPrev])
+  const setAht = (i: number, patch: Partial<AntihypertensiveEntry>) => {
+    markDirty()
+    setAhts((prev) => prev.map((x, k) => (k === i ? { ...x, ...patch } : x)))
+  }
   const setX = (k: ExtraTextKey, v: string) => setExtra((prev) => ({ ...prev, [k]: v }))
   const setF = (k: ExtraBoolKey, v: boolean) => setFlags((prev) => ({ ...prev, [k]: v }))
   const xNum = (k: ExtraTextKey) => toNum(extra[k])
@@ -618,6 +648,8 @@ export function LusStudySessionForm({
       })(),
       intradialyticSymptoms,
       cointerventions,
+      antihypertensives: ahtList,
+      ...(ahtList.length > 0 ? { antihypertensiveCount: ahtList.length } : {}),
       longInterdialyticInterval: derivedExtra.longInterval,
       exclusionReasons: derivedExtra.exclusions,
       excludedFromPrimary: derivedExtra.exclusions.length > 0,
@@ -1226,8 +1258,75 @@ export function LusStudySessionForm({
           {derivedExtra.preAgreement ? LUS_IVC_AGREEMENT_LABELS[derivedExtra.preAgreement] : '—'}
         </p>
         <p className="patient-meta">Pre-HD BP (AAP 2017): {fmtIdx(derivedExtra.preBp)}</p>
+        <div className="lus-aht" dir="rtl">
+          <div className="lus-aht-head">
+            <strong>داروهای ضد فشار خون</strong>
+            <span className="patient-meta">
+              {ahtList.length > 0 ? `${ahtList.length} دارو` : 'دارو ندارد'}
+              {ahtChangedVsPrev === true && ' · نسبت به نوبت قبل تغییر کرده'}
+              {ahtChangedVsPrev === false && ' · مثل نوبت قبل'}
+            </span>
+          </div>
+          <datalist id="lus-aht-drugs">
+            {LUS_ANTIHYPERTENSIVE_DRUGS.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
+          {ahts.map((a, i) => (
+            <div className="lus-aht-row" key={i} dir="ltr">
+              <input
+                className="lus-aht-drug"
+                list="lus-aht-drugs"
+                placeholder="Drug"
+                value={a.drug}
+                onChange={(e) => setAht(i, { drug: e.target.value })}
+              />
+              <input
+                className="lus-aht-dose"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                placeholder="Dose"
+                value={a.dose}
+                onChange={(e) => setAht(i, { dose: e.target.value })}
+              />
+              <select value={a.unit} onChange={(e) => setAht(i, { unit: e.target.value })}>
+                {LUS_DOSE_UNITS.map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+              <select value={a.frequency} onChange={(e) => setAht(i, { frequency: e.target.value })}>
+                <option value="">Freq.</option>
+                {LUS_DOSE_FREQUENCIES.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="lus-aht-del"
+                aria-label="حذف دارو"
+                onClick={() => {
+                  markDirty()
+                  setAhts((prev) => prev.filter((_, k) => k !== i))
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="button-secondary lus-aht-add"
+            onClick={() => {
+              markDirty()
+              setAhts((prev) => [...prev, { drug: '', dose: '', unit: 'mg', frequency: '' }])
+            }}
+          >
+            + افزودن دارو
+          </button>
+        </div>
         <div className="field-grid">
-          {numField('antihypertensiveCount', 'No. of antihypertensive drugs')}
+          {ahtList.length === 0 && numField('antihypertensiveCount', 'No. of antihypertensive drugs')}
           {boolField('antihypertensiveChanged', 'Antihypertensives changed since last time point')}
         </div>
         {flags.antihypertensiveChanged && (

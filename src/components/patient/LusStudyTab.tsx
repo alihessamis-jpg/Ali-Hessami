@@ -204,6 +204,7 @@ export function LusStudyTab({ patientId, patient }: Props) {
               defaultWeightKg={patient.weight}
               defaultTargetWeightKg={sessions[0]?.targetWeightKg ?? patient.weight}
               previousPostHdWeightKg={sessions[0]?.postHdWeightKg}
+              previousAntihypertensives={sessions.find((x) => x.id !== formMode)?.antihypertensives ?? null}
               existing={formMode === 'new' ? null : sessions.find((s) => s.id === formMode) ?? null}
               enrollment={enrollment}
               completedStudyDays={sessions

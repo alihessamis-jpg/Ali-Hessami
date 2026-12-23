@@ -62,3 +62,43 @@ export const WITHDRAWAL_LABELS: Record<LusWithdrawalReason, string> = {
   other: 'Other',
 }
 
+
+// Names offered in the antihypertensive picker (names only, no doses: the
+// clinician types the dose the child actually takes). Any other name can be typed.
+export const LUS_ANTIHYPERTENSIVE_DRUGS = [
+  'Amlodipine',
+  'Nifedipine',
+  'Enalapril',
+  'Captopril',
+  'Lisinopril',
+  'Losartan',
+  'Valsartan',
+  'Propranolol',
+  'Atenolol',
+  'Metoprolol',
+  'Carvedilol',
+  'Labetalol',
+  'Hydralazine',
+  'Minoxidil',
+  'Prazosin',
+  'Clonidine',
+  'Furosemide',
+  'Spironolactone',
+]
+
+export const LUS_DOSE_UNITS = ['mg', 'mcg', 'mg/kg']
+export const LUS_DOSE_FREQUENCIES = ['Daily', 'BID', 'TID', 'QID', 'Post-HD only', 'PRN']
+
+// True when two regimens differ (a drug added/stopped or dose/frequency changed).
+export function regimenChanged(
+  a: { drug: string; dose: string; unit: string; frequency: string }[],
+  b: { drug: string; dose: string; unit: string; frequency: string }[]
+): boolean {
+  const key = (r: { drug: string; dose: string; unit: string; frequency: string }[]) =>
+    r
+      .filter((x) => x.drug.trim())
+      .map((x) => [x.drug.trim().toLowerCase(), x.dose.trim(), x.unit, x.frequency].join('|'))
+      .sort()
+      .join(';')
+  return key(a) !== key(b)
+}
