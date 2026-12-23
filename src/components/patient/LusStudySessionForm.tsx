@@ -57,7 +57,8 @@ interface Props {
   enrollment?: LusStudyEnrollment | null
   completedStudyDays?: number[]
   patientId: string
-  studyGroup: LusStudyGroup
+  // null = enrolled, awaiting allocation (day-1 baseline before the envelope)
+  studyGroup: LusStudyGroup | null
   patientAge?: number | null
   patientSex?: string | null
   patientDob?: string | null
@@ -462,6 +463,7 @@ export function LusStudySessionForm({
             investigatorVolumeAssessment: investigatorVolumeAssessment || null,
             respiratoryInfectionOrFever: flags.currentRespInfection || flags.fever,
             bpGatePassed: bpGatePassed(toNum(postHdSbp), toNum(postHdDbp), intradialyticHypotension, gateAgeY, gateSex),
+            studyDay: toNum(extra.studyDay),
           })
         : null,
     [
@@ -478,6 +480,7 @@ export function LusStudySessionForm({
       postHdDbp,
       gateAgeY,
       gateSex,
+      extra.studyDay,
     ]
   )
 
@@ -912,9 +915,21 @@ export function LusStudySessionForm({
       done: showPostHd && toNum(postHdWeightKg) != null && computed.postLusTotal != null && toNum(postIvcMaxMm) != null,
     },
     {
-      title: studyGroup === 'group2_lus_guided' ? 'تصمیم گروه مداخله' : 'تصمیم گروه شاهد',
-      subtitle: studyGroup === 'group2_lus_guided' ? 'پیشنهاد بر اساس LUS/IVC، شرط فشار، گام ۱٪' : 'تصمیم استاد بدون دیدن سونو، کورسازی',
-      done: showPostHd && (studyGroup === 'group2_lus_guided' ? !!lusGuidedDecision : !!(extra.dwDecidedBy || lusGuidedDecision)),
+      title:
+        studyGroup === 'group2_lus_guided' ? 'تصمیم گروه مداخله' : studyGroup === 'group1_standard' ? 'تصمیم گروه شاهد' : 'تخصیص گروه',
+      subtitle:
+        studyGroup === 'group2_lus_guided'
+          ? 'پیشنهاد بر اساس LUS/IVC، شرط فشار، گام ۱٪'
+          : studyGroup === 'group1_standard'
+            ? 'تصمیم استاد بدون دیدن سونو، کورسازی'
+            : 'سنجش پایه تمام شد — جفت همسان و پاکت مهروموم',
+      done:
+        showPostHd &&
+        (studyGroup === 'group2_lus_guided'
+          ? !!lusGuidedDecision
+          : studyGroup === 'group1_standard'
+            ? !!(extra.dwDecidedBy || lusGuidedDecision)
+            : false),
     },
     {
       title: 'جمع‌بندی جلسه',
@@ -1579,6 +1594,27 @@ export function LusStudySessionForm({
 
           {step === 4 && (
             <>
+          {studyGroup == null && (
+            <div className="dash-card" dir="rtl">
+              <div className="dash-card-header">
+                <h3 className="dash-card-title">در انتظار تخصیص گروه</h3>
+              </div>
+              <p className="patient-meta">
+                این جلسه‌ی سنجش پایه (روز ۱) است و هنوز گروهی تعیین نشده؛ تصمیم وزن هدف بعد از تخصیص گرفته می‌شود.
+              </p>
+              <ol className="lusq-steps">
+                <li>جلسه را با «ذخیره» ثبت کن (سونوی قبل و بعد از دیالیز).</li>
+                <li>
+                  در صفحه‌ی پایان‌نامه، بخش «تخصیص بعد از سنجش پایه»: بیمار با هم‌جفتش (LUS پایه ≥ ۶ / &lt; ۶، گروه سنی، تعداد
+                  جلسات در هفته) جفت می‌شود و پاکت مهروموم باز و نتیجه ثبت می‌شود.
+                </li>
+                <li>
+                  اگر گروه مداخله شد، همین جلسه‌ی روز ۱ را دوباره باز کن: این مرحله «تصمیم گروه مداخله» می‌شود و وزن هدف جدید از
+                  جلسه‌ی بعدی دیالیز اعمال می‌شود.
+                </li>
+              </ol>
+            </div>
+          )}
           {studyGroup === 'group2_lus_guided' && (
             <div className="dash-card" id="lus-sec-decision">
               <div className="dash-card-header">
@@ -1591,8 +1627,9 @@ export function LusStudySessionForm({
                   <span className="patient-meta">This is a suggestion only — confirm or override below.</span>
                   {extra.studyDay !== '' && extra.studyDay !== '1' && extra.studyDay !== '15' && (
                     <span className="patient-meta">
-                      Protocol: LUS-guided reductions (500 g) are made only at day 1 and day 15 — at this time point dry weight
-                      follows standard care.
+                      Protocol: LUS-guided reductions (one 1% step) are made only at day 1 and day 15 — at this time point dry
+                      weight follows standard care; a 1% increase for low LUS + small IVC with signs of hypovolemia is allowed at
+                      any time point.
                     </span>
                   )}
                 </div>

@@ -797,7 +797,9 @@ export type LusStudyGroup = 'group1_standard' | 'group2_lus_guided'
 export interface LusStudyEnrollment {
   id: string
   patientId: string
-  studyGroup: LusStudyGroup
+  // null = enrolled, awaiting allocation (assigned after the baseline scans)
+  studyGroup: LusStudyGroup | null
+  allocationDate?: string | null
   enrollmentDate: string
   notes?: string | null
   consentDate?: string | null

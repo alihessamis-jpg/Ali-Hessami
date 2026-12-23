@@ -18,6 +18,7 @@ const ENROLLMENT_EXTRA_FIELDS = [
   ['stratum', 'stratum'],
   ['matchedPair', 'matched_pair'],
   ['allocatedBy', 'allocated_by'],
+  ['allocationDate', 'allocation_date'],
   ['usualHdSchedule', 'usual_hd_schedule'],
   ['baselineResidualUrineMl', 'baseline_residual_urine_ml'],
   ['baselineEchoDate', 'baseline_echo_date'],
@@ -45,7 +46,7 @@ function enrollmentToDomain(row: EnrollmentRow): LusStudyEnrollment {
   const out: Record<string, unknown> = {
     id: row.id,
     patientId: row.patient_id,
-    studyGroup: row.study_group as LusStudyEnrollment['studyGroup'],
+    studyGroup: (row.study_group ?? null) as LusStudyEnrollment['studyGroup'],
     enrollmentDate: row.enrollment_date,
     notes: row.notes,
     studyStatus: (row.study_status ?? 'active') as LusStudyEnrollment['studyStatus'],
@@ -59,7 +60,7 @@ function enrollmentDraftToColumns(draft: LusStudyEnrollmentDraft) {
   const d = draft as unknown as Record<string, unknown>
   const cols: Record<string, unknown> = {
     patient_id: draft.patientId,
-    study_group: draft.studyGroup,
+    study_group: draft.studyGroup ?? null,
     enrollment_date: draft.enrollmentDate,
     notes: draft.notes || null,
     study_status: draft.studyStatus ?? 'active',

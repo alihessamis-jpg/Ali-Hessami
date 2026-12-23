@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY_LUS_ZONES,
+  ageBand,
+  lusStratum,
+  nextPairLabel,
+  suggestMatchedPairs,
   buildGroupTrendByStudyDay,
   bpGatePassed,
   intervalHoursBetween,
@@ -34,6 +38,22 @@ describe('suggestLusGuidedDecision', () => {
   })
   it('safety brake wins over congestion', () => {
     expect(suggestLusGuidedDecision({ ...base, intradialyticHypotension: true }).decision).toBe('review')
+  })
+  it('reduces only on days 1 and 15; days 30-60 are observation', () => {
+    expect(suggestLusGuidedDecision({ ...base, studyDay: 1 }).decision).toBe('decrease')
+    expect(suggestLusGuidedDecision({ ...base, studyDay: 15 }).decision).toBe('decrease')
+    expect(suggestLusGuidedDecision({ ...base, studyDay: 30 }).decision).toBe('no_change')
+    expect(suggestLusGuidedDecision({ ...base, studyDay: 60 }).decision).toBe('no_change')
+  })
+  it('low LUS + small IVC: no change without symptoms, increase with signs of hypovolemia', () => {
+    const low = { ...base, postLusTotal: 3, postIvcMaxBsa: 4 }
+    expect(suggestLusGuidedDecision(low).decision).toBe('no_change')
+    expect(suggestLusGuidedDecision({ ...low, intradialyticHypotension: true }).decision).toBe('increase')
+    expect(suggestLusGuidedDecision({ ...low, intradialyticMuscleCramp: true, studyDay: 45 }).decision).toBe('increase')
+    expect(suggestLusGuidedDecision({ ...low, investigatorVolumeAssessment: 'possible_hypovolemia' }).decision).toBe('increase')
+  })
+  it('discordant (high LUS, small IVC) holds', () => {
+    expect(suggestLusGuidedDecision({ ...base, postIvcMaxBsa: 4 }).decision).toBe('no_change')
   })
 })
 
@@ -127,5 +147,37 @@ describe('buildGroupTrendByStudyDay', () => {
     expect(pts[0]).toEqual({ day: 1, g1Pre: 10, g1Post: 6, g1N: 1, g2Pre: 8.5, g2Post: 5, g2N: 1 })
     expect(pts[4].g2Post).toBe(2)
     expect(pts[1].g1Post).toBeNull()
+  })
+})
+
+describe('matched-pair allocation helpers', () => {
+  const c = (id: string, lus: number | null, age: number | null, spw: number | null) => ({
+    patientId: id,
+    baselinePostLus: lus,
+    ageYears: age,
+    sessionsPerWeek: spw,
+  })
+  it('stratifies at LUS 6 and bands age at 6 and 12', () => {
+    expect(lusStratum(6)).toBe('LUS≥6')
+    expect(lusStratum(5)).toBe('LUS<6')
+    expect(lusStratum(null)).toBeNull()
+    expect(ageBand(5.9)).toBe(0)
+    expect(ageBand(6)).toBe(1)
+    expect(ageBand(12)).toBe(2)
+  })
+  it('pairs within the same LUS stratum and age band first', () => {
+    const r = suggestMatchedPairs([c('a', 8, 10, 3), c('b', 2, 10, 3), c('c', 9, 11, 3), c('d', 3, 9, 3)])
+    const ids = r.pairs.map((p) => p.map((x) => x.patientId).sort().join('')).sort()
+    expect(ids).toEqual(['ac', 'bd'])
+    expect(r.unpaired).toHaveLength(0)
+  })
+  it('leaves the odd child unpaired and skips children without a baseline', () => {
+    const r = suggestMatchedPairs([c('a', 8, 10, 3), c('b', 7, 10, 3), c('c', 2, 4, 2), c('d', null, 9, 3)])
+    expect(r.pairs).toHaveLength(1)
+    expect(r.unpaired.map((x) => x.patientId)).toEqual(['c'])
+  })
+  it('numbers pairs P1, P2, …', () => {
+    expect(nextPairLabel([])).toBe('P1')
+    expect(nextPairLabel(['P1', null, 'P3', 'x'])).toBe('P4')
   })
 })

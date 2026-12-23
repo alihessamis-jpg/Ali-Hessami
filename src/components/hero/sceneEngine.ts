@@ -4,6 +4,8 @@
 // "clean" TypeScript. Types are loose (ctx: CanvasRenderingContext2D,
 // everything else number) to match the original's terseness.
 
+import { lusScene } from './lusScene'
+
 export type SceneId =
   | 'nephron'
   | 'dawn'
@@ -24,6 +26,7 @@ export type SceneId =
   | 'peristalsis'
   | 'peristalsis2'
   | 'kidney'
+  | 'lus'
   | 'still'
 
 type Point = [number, number]
@@ -192,6 +195,7 @@ function coil(cx: number, cy: number, R: number, lobes = 6, k = 0): Point[] {
 type Scene = (c: CanvasRenderingContext2D, w: number, h: number, t: number) => void
 
 export const SCENES: Record<SceneId, Scene> = {
+  lus: lusScene,
   nephron(c, w, h, t) {
     bg(c, w, h)
     const wd = h * 0.075
