@@ -40,6 +40,7 @@ interface BookRow {
   summary?: string | null
   highlights?: LibraryBook['highlights'] | null
   pdf_path?: string | null
+  source_chapter_id?: string | null
 }
 
 export interface ChapterRow {
@@ -152,6 +153,7 @@ export function bookToDomain(row: BookRow): LibraryBook {
     summary: row.summary ?? null,
     highlights: Array.isArray(row.highlights) ? row.highlights : [],
     pdfPath: row.pdf_path ?? null,
+    sourceChapterId: row.source_chapter_id ?? null,
   }
 }
 

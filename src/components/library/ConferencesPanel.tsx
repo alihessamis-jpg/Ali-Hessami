@@ -143,12 +143,21 @@ export function ConferencesPanel({ search }: { search: string }) {
                   <span>{c.subtitle ?? 'اسلایدها و یادداشت‌ها'}</span>
                 </Link>
               ))}
+              {book.sourceChapterId && (
+                <Link className="gl-tile" to={`/academy/reader/${book.sourceChapterId}`}>
+                  <span className="gl-tile-ic" aria-hidden="true">
+                    📖
+                  </span>
+                  <b>فصل مرتبط</b>
+                  <span>رفتن به فصل کتاب</span>
+                </Link>
+              )}
               {book.pdfPath && (
                 <button type="button" className="gl-tile" onClick={() => void openPdf(book.pdfPath as string)}>
                   <span className="gl-tile-ic" aria-hidden="true">
                     📄
                   </span>
-                  <b>PDF اسلایدها</b>
+                  <b>{book.pdfPath.endsWith('.pptx') ? 'پاورپوینت اسلایدها' : 'PDF اسلایدها'}</b>
                   <span>باز کردن فایل کامل</span>
                 </button>
               )}

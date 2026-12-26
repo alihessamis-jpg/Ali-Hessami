@@ -400,13 +400,15 @@ export interface LibraryBook {
   scope?: string | null
   summary?: string | null
   highlights?: GuidelineHighlight[]
-  /** Original PDF in the chapter-figures bucket (userId/guidelines/...). */
+  /** Original PDF in the chapter-figures bucket (userId/guidelines/...); for a conference, the slide file (.pdf or .pptx). */
   pdfPath?: string | null
+  /** Conferences only: the book chapter these slides belong to. */
+  sourceChapterId?: string | null
 }
 
 export type LibraryBookDraft = Omit<
   LibraryBook,
-  'id' | 'createdAt' | 'kind' | 'slug' | 'organization' | 'docStatus' | 'citation' | 'scope' | 'summary' | 'highlights' | 'pdfPath'
+  'id' | 'createdAt' | 'kind' | 'slug' | 'organization' | 'docStatus' | 'citation' | 'scope' | 'summary' | 'highlights' | 'pdfPath' | 'sourceChapterId'
 >
 
 export type LibraryChapterStatus = 'unread' | 'reading' | 'read' | 'carded' | 'mastered'
