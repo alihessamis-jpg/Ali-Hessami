@@ -26,6 +26,7 @@ import {
   type ChapterNoteImageInput,
 } from '../lib/api/library'
 import { deleteChapterFigureFile } from '../lib/storage'
+import { ChapterSlidesPanel } from '../components/library/ChapterSlidesPanel'
 import { collectFigureFiles, matchFigureFiles } from '../lib/figureBatch'
 import { cacheChapterBundle, evictCachedFigure, getCachedChapterBundle, resolveFigureUrl } from '../lib/offlineCache'
 import { listAcademyTopics } from '../lib/api/academy'
@@ -243,6 +244,8 @@ export function ReaderPage() {
   const [chapter, setChapter] = useState<LibraryChapter | null>(null)
   const [bookTitle, setBookTitle] = useState<string | null>(null)
   const [bookCover, setBookCover] = useState<string | null>(null)
+  const [bookKind, setBookKind] = useState<string | null>(null)
+  const [sourceChapterId, setSourceChapterId] = useState<string | null>(null)
   const chapterBookId = chapter?.bookId ?? null
   useEffect(() => {
     if (!chapterBookId) return
@@ -252,11 +255,15 @@ export function ReaderPage() {
         if (cancelled) return
         setBookTitle(book ? [book.title, book.edition].filter(Boolean).join(' · ') : null)
         setBookCover(book ? getBookCover(book.title) : null)
+        setBookKind(book?.kind ?? null)
+        setSourceChapterId(book?.sourceChapterId ?? null)
       })
       .catch(() => {
         if (!cancelled) {
           setBookTitle(null)
           setBookCover(null)
+          setBookKind(null)
+          setSourceChapterId(null)
         }
       })
     return () => {
@@ -1213,6 +1220,12 @@ export function ReaderPage() {
 
         <div className="stack">
           <SelectionAsk containerRef={articleRef} chapterId={chapter.id} />
+          {!focusMode && bookKind !== null && bookKind !== 'conference' && <ChapterSlidesPanel key={chapter.id} chapterId={chapter.id} />}
+          {!focusMode && bookKind === 'conference' && sourceChapterId && (
+            <Link className="np-btn ghost sm np-fa" dir="rtl" style={{ minHeight: 44, justifySelf: 'end', alignSelf: 'flex-end' }} to={`/academy/reader/${sourceChapterId}`}>
+              📖 رفتن به فصل کتاب
+            </Link>
+          )}
           <article className={chapter.language === 'en' && !viewFa ? 'art-card np-fade prose-en' : 'art-card np-fade'} ref={articleRef} style={{ '--prose-scale': textScale } as CSSProperties}>
             {offlineFallback && (
               <p className="np-small" style={{ color: '#93590B', background: '#FDF0D5', padding: '8px 12px', borderRadius: 10 }}>

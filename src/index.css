@@ -3901,6 +3901,14 @@ select.pt-ward:focus {
   color: #12357a;
 }
 
+/* The global button:hover fill would leave dark text on dark blue (and stays
+   on after a tap on touch screens). */
+button.np-btn.ghost:hover:not(:disabled),
+button.np-btn.white:hover:not(:disabled) {
+  background: #f3f7fe;
+  color: #12357a;
+}
+
 .np-btn.glass {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.22);

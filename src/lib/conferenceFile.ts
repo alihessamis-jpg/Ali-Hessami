@@ -14,6 +14,26 @@ export interface ConferenceMeta {
   chapterTitle: string
 }
 
+export type SlideFileKind = 'zip' | 'pdf' | 'pptx'
+
+/** Storage rejects single files above 50 MB on the current plan. */
+export const MAX_SLIDE_FILE_MB = 50
+
+/** What a picked slide file is, by its name; throws a user-facing message for anything else. */
+export function slideFileKind(name: string, sizeBytes: number): SlideFileKind {
+  const ext = name.toLowerCase().split('.').pop()
+  if (ext !== 'zip' && ext !== 'pdf' && ext !== 'pptx') throw new Error('فقط فایل PDF، پاورپوینت (pptx) یا zip اسلاید قابل افزودن است.')
+  if (ext !== 'zip' && sizeBytes > MAX_SLIDE_FILE_MB * 1024 * 1024) {
+    throw new Error(`حجم فایل بیشتر از ${MAX_SLIDE_FILE_MB} مگابایت است؛ نسخهٔ کم‌حجم‌تر را انتخاب کنید.`)
+  }
+  return ext
+}
+
+/** Title for slides uploaded as a bare file: the file name without extension or underscores. */
+export function slideTitleFromFileName(name: string): string {
+  return name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || 'اسلایدها'
+}
+
 const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---/
 
 export function parseConferenceMeta(raw: string): ConferenceMeta {

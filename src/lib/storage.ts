@@ -216,6 +216,16 @@ export async function uploadGuidelinePdfFile(userId: string, bookId: string, fil
   return path
 }
 
+// A conference's slide file (.pdf or .pptx) as uploaded, in the same private
+// folder; unique per upload for the same caching reason.
+export async function uploadSlideFile(userId: string, bookId: string, file: File, ext: 'pdf' | 'pptx'): Promise<string> {
+  const path = `${userId}/guidelines/${bookId}-${Date.now()}.${ext}`
+  const contentType = ext === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  const { error } = await supabase.storage.from(CHAPTER_FIGURES_BUCKET).upload(path, file, { contentType })
+  if (error) throw error
+  return path
+}
+
 export async function getGuidelinePdfSignedUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from(CHAPTER_FIGURES_BUCKET).createSignedUrl(path, 60 * 60)
   if (error) throw error
