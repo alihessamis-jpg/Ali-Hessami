@@ -26,6 +26,7 @@ import {
   type ChapterNoteImageInput,
 } from '../lib/api/library'
 import { deleteChapterFigureFile } from '../lib/storage'
+import { collectFigureFiles, matchFigureFiles } from '../lib/figureBatch'
 import { cacheChapterBundle, evictCachedFigure, getCachedChapterBundle, resolveFigureUrl } from '../lib/offlineCache'
 import { listAcademyTopics } from '../lib/api/academy'
 import { listPatientIdsForTopic } from '../lib/api/academyTopicPatients'
@@ -179,6 +180,58 @@ function MissingFigureRow({
       <button type="button" className="np-btn ghost sm" disabled={uploading} onClick={() => inputRef.current?.click()}>
         {uploading ? 'Uploading…' : 'Add image'}
       </button>
+    </div>
+  )
+}
+
+// All missing figures in one go: a .zip (or several images) matched by file name.
+function BulkFigureUpload({
+  figures,
+  onUpload,
+}: {
+  figures: Array<{ id: string; file: string }>
+  onUpload: (figureKey: string, file: File) => Promise<void>
+}) {
+  const [progress, setProgress] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  async function handleFiles(picked: File[]) {
+    setError(null)
+    setProgress('در حال خواندن فایل…')
+    try {
+      const pairs = matchFigureFiles(figures, await collectFigureFiles(picked))
+      if (pairs.length === 0) throw new Error('هیچ عکسی با نام عکس‌های این فصل پیدا نشد')
+      for (const [i, { figure, file }] of pairs.entries()) {
+        setProgress(`در حال آپلود ${i + 1} از ${pairs.length}…`)
+        await onUpload(figure.id, file)
+      }
+    } catch (err) {
+      setError(describeError(err, 'آپلود عکس‌ها کامل نشد؛ دوباره همان فایل را انتخاب کنید'))
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  return (
+    <div className="np-fa" dir="rtl" style={{ display: 'grid', gap: 6 }}>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept=".zip,application/zip"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const picked = [...(e.target.files ?? [])]
+          e.target.value = ''
+          if (picked.length > 0) void handleFiles(picked)
+        }}
+      />
+      <button type="button" className="np-btn sm" style={{ minHeight: 44 }} disabled={progress !== null} onClick={() => inputRef.current?.click()}>
+        {progress ?? 'افزودن همهٔ عکس‌ها با هم (zip)'}
+      </button>
+      <span className="np-small">عکس‌ها با کیفیت اصلی و بدون فشرده‌سازی ذخیره می‌شوند.</span>
+      {error && <p className="form-error">{error}</p>}
     </div>
   )
 }
@@ -958,7 +1011,7 @@ export function ReaderPage() {
                   type="button"
                   className="np-btn ghost sm"
                   onClick={() => setFigurePanelOpen((v) => !v)}
-                  title="Upload the missing figure images one by one"
+                  title="Upload the missing figure images, all at once from a .zip or one by one"
                 >
                   Add figure images ({missingFigures.length})
                 </button>
@@ -1213,6 +1266,7 @@ export function ReaderPage() {
                 <h2>Add figure images</h2>
                 <span className="np-small">{missingFigures.length} missing</span>
               </div>
+              <BulkFigureUpload figures={missingFigures} onUpload={handleUploadFigure} />
               {missingFigures.map((f) => (
                 <MissingFigureRow key={f.id} figureKey={f.id} file={f.file} caption={f.caption} onUpload={handleUploadFigure} />
               ))}
