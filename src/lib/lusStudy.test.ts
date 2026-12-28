@@ -176,6 +176,11 @@ describe('matched-pair allocation helpers', () => {
     expect(r.pairs).toHaveLength(1)
     expect(r.unpaired.map((x) => x.patientId)).toEqual(['c'])
   })
+  it('never pairs children from different LUS strata', () => {
+    const r = suggestMatchedPairs([c('a', 2, 17, 3), c('b', 2, 17, 3), c('c', 4, 17, 3), c('d', 10, 8, 3)])
+    expect(r.pairs).toHaveLength(1)
+    expect(r.unpaired.map((x) => x.patientId).sort()).toEqual(['c', 'd'])
+  })
   it('numbers pairs P1, P2, …', () => {
     expect(nextPairLabel([])).toBe('P1')
     expect(nextPairLabel(['P1', null, 'P3', 'x'])).toBe('P4')

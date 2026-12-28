@@ -581,7 +581,8 @@ function pairDistance(a: AllocationCandidate, b: AllocationCandidate): number {
   return d
 }
 
-// Greedy closest-pair matching among children who have a baseline LUS.
+// Greedy closest-pair matching among children who have a baseline LUS,
+// within the same LUS stratum only.
 // Returns the pairs (best match first) and the child(ren) left unpaired.
 export function suggestMatchedPairs(candidates: AllocationCandidate[]): {
   pairs: [AllocationCandidate, AllocationCandidate][]
@@ -601,6 +602,9 @@ export function suggestMatchedPairs(candidates: AllocationCandidate[]): {
         }
       }
     }
+    // never pair across LUS strata: those children are left unpaired
+    // (allocated by their own envelope or when a matching child arrives)
+    if (bestD >= 100) break
     const [i, j] = best
     const b = pool.splice(j, 1)[0]
     const a = pool.splice(i, 1)[0]
