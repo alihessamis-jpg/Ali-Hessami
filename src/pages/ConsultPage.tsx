@@ -10,9 +10,10 @@ import { localIsoDate } from '../lib/dailyVerse'
 import { describeError } from '../lib/debugError'
 import { useAssistant } from '../components/assistant/AssistantProvider'
 import { AutoTextarea } from '../components/AutoTextarea'
-import type { AttendingConsult, AttendingConsultDraft, Patient } from '../types/domain'
+import type { AttendingConsult, AttendingConsultDraft, LabEntry, Patient } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
 import { MarkdownSection } from '../components/MarkdownSection'
+import { ConsultReport } from '../components/report/ConsultReport'
 
 // One consult (/consults/:id, or /consults/new[?patientId=]): the case, your
 // opinion, the attending's opinion and the outcome; then a side-by-side
@@ -68,6 +69,9 @@ export function ConsultPage() {
   const [error, setError] = useState<string | null>(null)
   const [patients, setPatients] = useState<Patient[]>([])
   const [filling, setFilling] = useState(false)
+  // saved consults open as a report; new ones (and «ویرایش») open the form
+  const [view, setView] = useState<'report' | 'edit'>(isNew ? 'edit' : 'report')
+  const [linkedLabs, setLinkedLabs] = useState<LabEntry[]>([])
 
   useEffect(() => {
     if (isNew) return
@@ -91,6 +95,21 @@ export function ConsultPage() {
       .then((ps) => setPatients(ps.filter((p) => p.careStatus !== 'expired')))
       .catch(() => setPatients([]))
   }, [])
+
+  const linkedId = draft?.patientId ?? null
+  useEffect(() => {
+    if (!linkedId) {
+      setLinkedLabs([])
+      return
+    }
+    let alive = true
+    listLabEntries(linkedId)
+      .then((l) => alive && setLinkedLabs(l))
+      .catch(() => alive && setLinkedLabs([]))
+    return () => {
+      alive = false
+    }
+  }, [linkedId])
 
   // /consults/new?patientId=… : start linked to that chart
   const presetPatient = params.get('patientId')
@@ -208,6 +227,28 @@ export function ConsultPage() {
   const linked = draft.patientId ? patients.find((p) => p.id === draft.patientId) : null
   const canCompare = stage !== 'draft'
 
+  if (view === 'report' && id) {
+    return (
+      <div className="np-page cn-page">
+        <header className="cn-top">
+          <div>
+            <Link to="/consults" className="cn-back">
+              ← Consults
+            </Link>
+          </div>
+          <span className={`cn-stage ${stage}`}>{STAGE_LABEL[stage]}</span>
+        </header>
+        {error && <p className="form-error">{error}</p>}
+        <ConsultReport consult={draft} linkedLabs={linkedLabs} onEdit={() => setView('edit')} />
+        {linked && (
+          <Link to={`/patients/${linked.id}`} className="cn-chart">
+            Open chart
+          </Link>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="np-page cn-page">
       <header className="cn-top">
@@ -217,7 +258,14 @@ export function ConsultPage() {
           </Link>
           <h1>{isNew && !id ? 'New consult' : 'Consult'}</h1>
         </div>
-        <span className={`cn-stage ${stage}`}>{STAGE_LABEL[stage]}</span>
+        <div className="cn-top-r">
+          {id && (
+            <button type="button" className="np-btn sm ghost" onClick={() => setView('report')} disabled={dirty}>
+              نمای گزارش
+            </button>
+          )}
+          <span className={`cn-stage ${stage}`}>{STAGE_LABEL[stage]}</span>
+        </div>
       </header>
 
       {error && <p className="form-error">{error}</p>}
