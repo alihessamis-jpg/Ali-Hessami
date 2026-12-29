@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LabEntry } from '../types/domain'
-import { buildLabTables, buildTrends, canonicalTest, flagFromRef, parseInlineSeries, parseTextBlocks, summarizeTrends } from './clinicalReport'
+import { buildLabTables, buildTrends, canonicalTest, flagFromRef, parseInlineSeries, parseTextBlocks, summarizeTrends, takeSection } from './clinicalReport'
 
 let n = 0
 function lab(date: string, test: string, value: number | null, extra: Partial<LabEntry> = {}): LabEntry {
@@ -108,5 +108,24 @@ describe('parseInlineSeries', () => {
       { label: 'K', values: [3, 2.6, 2.8] },
       { label: 'Cr', values: [3.08, 1.49] },
     ])
+  })
+})
+
+describe('tables, key boxes and sections', () => {
+  it('parses pipe tables and key lines', () => {
+    const h = parseTextBlocks('روند وزن\n| a | b |\n| 1 | 2 |')
+    expect(h[0]).toEqual({ kind: 'heading', text: 'روند وزن' })
+    const b = parseTextBlocks('| زمان | Na |\n|---|---|\n| 12:31 | 112 |\n| 22:07 | 129 |\n✅ کلید افتراق: Cl ادرار')
+    expect(b[0]).toEqual({ kind: 'table', head: ['زمان', 'Na'], rows: [['12:31', '112'], ['22:07', '129']] })
+    expect(b[1]).toEqual({ kind: 'key', text: 'کلید افتراق: Cl ادرار' })
+  })
+  it('takes a lead block up to a blank line, or a tail block to the end', () => {
+    const a = takeSection('جمع‌بندی در یک نگاه\nخط ۱\nخط ۲\n\nخلاصه\n• x', /^جمع‌بندی/, true)
+    expect(a.section).toBe('خط ۱\nخط ۲')
+    expect(a.rest).toBe('خلاصه\n• x')
+    const t = takeSection('الکترولیت‌ها\n• Na\nتصویربرداری\n• سونو ۱\n• سونو ۲', /^تصویربرداری/, false)
+    expect(t.section).toBe('• سونو ۱\n• سونو ۲')
+    expect(t.rest).toBe('الکترولیت‌ها\n• Na')
+    expect(takeSection('بدون عنوان', /^تصویربرداری/, false)).toEqual({ section: null, rest: 'بدون عنوان' })
   })
 })

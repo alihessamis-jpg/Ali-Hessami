@@ -74,10 +74,10 @@ export function TextBlocks({ text, empty }: { text: string | null | undefined; e
     const key = `l${out.length}`
     out.push(
       list.kind === 'ul' ? (
-        <ul key={key}>{items.map((b, i) => <li key={i}><Bidi text={b.text} /></li>)}</ul>
+        <ul key={key}>{items.map((b, i) => <li key={i}><Bidi text={(b as { text: string }).text} /></li>)}</ul>
       ) : (
         <ol key={key} start={(items[0] as { n: number }).n || 1}>
-          {items.map((b, i) => <li key={i}><Bidi text={b.text} /></li>)}
+          {items.map((b, i) => <li key={i}><Bidi text={(b as { text: string }).text} /></li>)}
         </ol>
       ),
     )
@@ -85,7 +85,7 @@ export function TextBlocks({ text, empty }: { text: string | null | undefined; e
   }
   blocks.forEach((b, i) => {
     if (b.kind === 'bullet' || b.kind === 'number') {
-      const k = b.kind === 'bullet' ? 'ul' : 'ol'
+      const k: 'ul' | 'ol' = b.kind === 'bullet' ? 'ul' : 'ol'
       if (!list || list.kind !== k) {
         flush()
         list = { kind: k, items: [] }
@@ -95,6 +95,34 @@ export function TextBlocks({ text, empty }: { text: string | null | undefined; e
     }
     flush()
     if (b.kind === 'heading') out.push(<h3 key={i}><Bidi text={b.text} /></h3>)
+    else if (b.kind === 'table')
+      out.push(
+        <div key={i} className="rp-scroll">
+          <table className="rp-table">
+            <thead>
+              <tr>
+                {b.head.map((h, j) => (
+                  <th key={j} className={j === 0 ? 'l' : undefined}>
+                    <Bidi text={h} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {b.rows.map((r, ri) => (
+                <tr key={ri}>
+                  {b.head.map((_, j) => (
+                    <td key={j} className={j === 0 ? 'l' : undefined}>
+                      <Bidi text={r[j] ?? ''} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
+    else if (b.kind === 'key') out.push(<div key={i} className="rp-key">🔑 <Bidi text={b.text} /></div>)
     else if (b.kind === 'warn') out.push(<div key={i} className="rp-warn">⚠️ <Bidi text={b.text} /></div>)
     else out.push(<p key={i}><Bidi text={b.text} /></p>)
   })

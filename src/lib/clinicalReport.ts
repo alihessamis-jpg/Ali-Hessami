@@ -293,6 +293,8 @@ export type TextBlock =
   | { kind: 'number'; n: number; text: string }
   | { kind: 'warn'; text: string }
   | { kind: 'para'; text: string }
+  | { kind: 'key'; text: string }
+  | { kind: 'table'; head: string[]; rows: string[][] }
 
 const BULLET_RE = /^\s*(?:[•●◦▪\-–*]|\u2022)\s+/
 const NUMBER_RE = /^\s*([0-9۰-۹]+)[.)٫]\s+/
@@ -317,6 +319,21 @@ export function parseTextBlocks(text: string | null | undefined): TextBlock[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (!line.trim()) continue
+    if (/^\s*\|/.test(line)) {
+      // a pipe table: header row, optional |---| row, body rows
+      const rowsRaw: string[] = []
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rowsRaw.push(lines[i++])
+      i--
+      const cells = rowsRaw
+        .filter((r) => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r))
+        .map((r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()))
+      if (cells.length) out.push({ kind: 'table', head: cells[0], rows: cells.slice(1) })
+      continue
+    }
+    if (/^\s*(?:✅|🔑)/.test(line)) {
+      out.push({ kind: 'key', text: line.replace(/^\s*(?:✅|🔑)\s*/, '').trim() })
+      continue
+    }
     if (WARN_RE.test(line) && /^\s*(?:⚠|❗|‼)/.test(line)) {
       out.push({ kind: 'warn', text: line.replace(WARN_RE, '').replace(BULLET_RE, '').trim() })
       continue
@@ -334,7 +351,7 @@ export function parseTextBlocks(text: string | null | undefined): TextBlock[] {
     }
     const t = line.trim()
     const next = lines.slice(i + 1).find((l) => l.trim())
-    const nextIsList = next != null && (BULLET_RE.test(next) || NUMBER_RE.test(next))
+    const nextIsList = next != null && (BULLET_RE.test(next) || NUMBER_RE.test(next) || /^\s*\|/.test(next))
     if ((t.length <= 70 && nextIsList) || (t.length <= 70 && /[:：]$/.test(t))) {
       out.push({ kind: 'heading', text: t.replace(/[:：]$/, '') })
     } else {
@@ -377,4 +394,30 @@ export function parseInlineSeries(text: string | null | undefined): InlineSeries
     }
   }
   return out
+}
+
+// ── splitting a consult field into report sections ──────────────────────────
+
+/**
+ * Takes the block that starts with a heading line matching `re` out of a
+ * free-text field: the heading and the lines under it up to the first blank
+ * line (`untilBlank`) or to the end. Returns that block's body and the rest.
+ */
+export function takeSection(
+  text: string | null | undefined,
+  re: RegExp,
+  untilBlank: boolean,
+): { section: string | null; rest: string } {
+  if (!text) return { section: null, rest: '' }
+  const lines = text.replace(/\r/g, '').split('\n')
+  const start = lines.findIndex((l) => re.test(l.replace(/\*\*/g, '').replace(/^#+\s*/, '').trim()))
+  if (start < 0) return { section: null, rest: text }
+  let end = lines.length
+  if (untilBlank) {
+    const blank = lines.findIndex((l, i) => i > start && !l.trim())
+    if (blank > 0) end = blank
+  }
+  const section = lines.slice(start + 1, end).join('\n').trim()
+  const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim()
+  return { section: section || null, rest }
 }

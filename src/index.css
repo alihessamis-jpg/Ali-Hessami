@@ -14923,6 +14923,8 @@ details.as-local-item summary {
 .rp-box.info { border-color: #bfd4f6; background: #f2f7fe; }
 .rp-box-t { display: block; margin-bottom: 2px; color: #0f3d5c; }
 .rp-warn { border: 1px solid #fca5a5; background: #fef2f2; border-radius: 6px; padding: 4px 10px; margin: 6px 0; font-weight: 600; color: #7f1d1d; }
+.rp-key { border: 1px solid #86efac; background: #f0fdf4; border-radius: 6px; padding: 4px 10px; margin: 6px 0; font-weight: 600; color: #14532d; }
+.rp-text .rp-table td, .rp-text .rp-table th { font-size: 12px; }
 .rp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 2px 18px; margin: 2px 0 6px; }
 .rp-facts div { display: flex; gap: 6px; align-items: baseline; }
 .rp-facts dt { color: #6b7280; font-size: 12.5px; white-space: nowrap; }
