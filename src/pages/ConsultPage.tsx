@@ -13,6 +13,7 @@ import { AutoTextarea } from '../components/AutoTextarea'
 import type { AttendingConsult, AttendingConsultDraft, Patient } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
 import { MarkdownSection } from '../components/MarkdownSection'
+import { useBreadcrumbTitle } from '../components/Breadcrumbs'
 
 // One consult (/consults/:id, or /consults/new[?patientId=]): the case, your
 // opinion, the attending's opinion and the outcome; then a side-by-side
@@ -63,6 +64,7 @@ export function ConsultPage() {
   const [id, setId] = useState<string | null>(isNew ? null : routeId!)
   const [draft, setDraft] = useState<AttendingConsultDraft | null>(isNew ? emptyDraft() : null)
   const [saved, setSaved] = useState<AttendingConsult | null>(null)
+  useBreadcrumbTitle(saved?.chiefComplaint || saved?.diagnosisFinal || null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)

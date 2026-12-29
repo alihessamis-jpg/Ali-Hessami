@@ -9,8 +9,8 @@ import { GlobalSearchButton } from './search/GlobalSearch'
 const PRIMARY_PATHS = ['/', '/today', '/patients', '/case-log', '/assistant']
 
 export const GROUPS: Array<{ label: string; paths: string[] }> = [
-  { label: 'Clinical', paths: ['/academic-activity', '/peds-kb', '/checklists'] },
-  { label: 'Study', paths: ['/academy', '/study'] },
+  { label: 'Clinical', paths: ['/consults', '/rounds', '/calendar', '/academic-activity', '/peds-kb', '/checklists'] },
+  { label: 'Study', paths: ['/academy', '/study', '/daily-case', '/verses'] },
   { label: 'Research & portfolio', paths: ['/research', '/thesis-form', '/cv', '/export'] },
 ]
 

@@ -78,6 +78,7 @@ import type {
   Patient,
 } from '../types/domain'
 import { NephronLoader } from '../components/NephronLoader'
+import { useBreadcrumbTitle } from '../components/Breadcrumbs'
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp)$/i
 
@@ -242,6 +243,7 @@ export function ReaderPage() {
   const { open: openAssistant } = useAssistant()
   const navigate = useNavigate()
   const [chapter, setChapter] = useState<LibraryChapter | null>(null)
+  useBreadcrumbTitle(chapter?.title)
   const [bookTitle, setBookTitle] = useState<string | null>(null)
   const [bookCover, setBookCover] = useState<string | null>(null)
   const [bookKind, setBookKind] = useState<string | null>(null)

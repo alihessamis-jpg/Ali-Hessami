@@ -42,6 +42,7 @@ import { useAssistant } from '../components/assistant/AssistantProvider'
 import { PATIENT_CHIPS } from '../components/assistant/AssistantChat'
 import type { ComponentType, SVGProps } from 'react'
 import { NephronLoader } from '../components/NephronLoader'
+import { useBreadcrumbTitle } from '../components/Breadcrumbs'
 
 
 // tabs other than Overview load their code the first time they're opened
@@ -122,6 +123,7 @@ export function PatientDetailPage() {
   const offlinePrep = searchParams.get('offlinePrep') === '1'
   const [growthRef] = useGrowthReference()
   const [patient, setPatient] = useState<Patient | null>(null)
+  useBreadcrumbTitle(patient?.name)
   const [growthEntries, setGrowthEntries] = useState<GrowthEntry[]>([])
   const [labEntries, setLabEntries] = useState<LabEntry[]>([])
   const [loading, setLoading] = useState(true)

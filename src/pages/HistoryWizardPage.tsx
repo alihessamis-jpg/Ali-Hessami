@@ -47,6 +47,7 @@ import { FilesPanel, LabsPanel } from '../components/history/ParaclinicPanels'
 import { HxArea, HxCard, HxIcon, HxInput, HxLabel, HxSegmented, TriChips, TriLegend } from '../components/history/HistoryFields'
 import type { Patient, PatientCareStatus, PatientScalarKey } from '../types/domain'
 import { admissionIso, shamsiDoaOfIso } from '../lib/admissionDate'
+import { useBreadcrumbTitle } from '../components/Breadcrumbs'
 
 const NUMERIC = new Set<PatientScalarKey>(['height', 'weight', 'baselineCr', 'vsTemp', 'vsHR', 'vsRR', 'vsSpo2'])
 
@@ -75,6 +76,7 @@ export function HistoryWizardPage() {
   const [loading, setLoading] = useState(!isNew)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [original, setOriginal] = useState<Patient | null>(null)
+  useBreadcrumbTitle(original?.name)
   const [form, setForm] = useState<Patient>({ id: '', name: '', careStatus: initialWard })
   const [hx, setHx] = useState<PedsHistory>({ historyDate: today() })
   const [saving, setSaving] = useState(false)

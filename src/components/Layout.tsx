@@ -7,6 +7,7 @@ import { StorageUsageIndicator } from './StorageUsageIndicator'
 import { MobileTabBar } from './MobileTabBar'
 import { GlobalDictation } from './GlobalDictation'
 import { Sidebar } from './Sidebar'
+import { BreadcrumbProvider, Breadcrumbs } from './Breadcrumbs'
 import { NAV_LINKS } from '../lib/navLinks'
 import { GlobalSearchButton, GlobalSearchProvider } from './search/GlobalSearch'
 import { AssistantProvider } from './assistant/AssistantProvider'
@@ -21,6 +22,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <AssistantProvider>
+    <BreadcrumbProvider>
     <GlobalSearchProvider>
     <div className="app-shell">
       <header className="app-header">
@@ -62,6 +64,7 @@ export function Layout({ children }: { children: ReactNode }) {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             >
+              <Breadcrumbs />
               {children}
             </motion.div>
           </AnimatePresence>
@@ -71,6 +74,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {location.pathname !== '/academy/review' && !location.pathname.endsWith('/history') && <MobileTabBar currentPath={location.pathname} />}
     </div>
     </GlobalSearchProvider>
+    </BreadcrumbProvider>
     </AssistantProvider>
   )
 }
