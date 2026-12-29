@@ -13,7 +13,7 @@ export interface ProcedureTally {
 
 export interface TallyEntry {
   date: string
-  procedure: string | null
+  procedure?: string | null
 }
 
 function norm(s: string): string {
