@@ -55,3 +55,17 @@ export function clearLusDraft(key: string): void {
     /* ignore */
   }
 }
+
+// A draft is stale when the server copy changed after it was last edited on
+// this device (e.g. a correction made from another device). A 2-minute margin
+// absorbs small clock differences between the phone and the server, so an
+// unsaved offline edit is never dropped by a slightly fast server clock.
+export const DRAFT_CLOCK_MARGIN_MS = 2 * 60_000
+
+export function isDraftStale(draftSavedAt: string, serverUpdatedAt: string | null | undefined): boolean {
+  if (!serverUpdatedAt) return false
+  const d = Date.parse(draftSavedAt)
+  const s = Date.parse(serverUpdatedAt)
+  if (!Number.isFinite(d) || !Number.isFinite(s)) return false
+  return s > d + DRAFT_CLOCK_MARGIN_MS
+}

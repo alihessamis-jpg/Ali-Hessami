@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from './lusDraftStore'
+import { clearLusDraft, isDraftStale, loadLusDraft, lusDraftKey, saveLusDraft } from './lusDraftStore'
 
 class MemStorage {
   m = new Map<string, string>()
@@ -32,5 +32,18 @@ describe('lusDraftStore', () => {
     }
     expect(() => saveLusDraft('k', {})).not.toThrow()
     expect(loadLusDraft('k')).toBeNull()
+  })
+})
+
+describe('isDraftStale', () => {
+  it('keeps the draft when the server has no timestamp or is older', () => {
+    expect(isDraftStale('2026-12-29T08:43:00Z', null)).toBe(false)
+    expect(isDraftStale('2026-12-29T08:43:00Z', '2026-12-29T08:00:00Z')).toBe(false)
+  })
+  it('keeps the draft within the clock margin', () => {
+    expect(isDraftStale('2026-12-29T08:43:00Z', '2026-12-29T08:44:30Z')).toBe(false)
+  })
+  it('drops the draft when the server changed later', () => {
+    expect(isDraftStale('2026-12-29T08:43:00Z', '2026-12-29T08:52:00Z')).toBe(true)
   })
 })

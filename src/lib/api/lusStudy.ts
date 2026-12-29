@@ -260,6 +260,7 @@ interface SessionRow {
   physician_confirmation: string | null
   notes: string | null
   created_at: string
+  updated_at?: string | null
   patients?: { name: string } | null
 }
 
@@ -353,6 +354,7 @@ function sessionToDomain(row: SessionRow): LusStudySessionWithPatient {
     physicianConfirmation: row.physician_confirmation as LusStudySession['physicianConfirmation'],
     notes: row.notes,
     createdAt: row.created_at,
+    updatedAt: row.updated_at ?? null,
     patientName: row.patients?.name ?? null,
   }
 }
