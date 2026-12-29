@@ -1042,8 +1042,10 @@ export interface LusStudySession {
 
   notes?: string | null
   createdAt: string
+  // last server-side change (set by a trigger); used to drop stale on-device drafts
+  updatedAt?: string | null
 }
-export type LusStudySessionDraft = Omit<LusStudySession, 'id' | 'createdAt'>
+export type LusStudySessionDraft = Omit<LusStudySession, 'id' | 'createdAt' | 'updatedAt'>
 
 export type CaseLogRole = 'managed' | 'performed' | 'assisted' | 'observed' | 'consulted'
 

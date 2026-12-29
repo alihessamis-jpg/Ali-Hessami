@@ -5,7 +5,7 @@ import { HdRescanTimer, LusLungMap, LusStepHeader, type WizardStep } from './Lus
 import { LusEligibilityQuiz, OneByOneQuiz, type OneByOneQuestion } from './LusOneByOne'
 import { nextTimePoint } from '../../lib/lusSchedule'
 import { buildLabel, forceAppUpdate } from '../../lib/appUpdate'
-import { clearLusDraft, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
+import { clearLusDraft, isDraftStale, loadLusDraft, lusDraftKey, saveLusDraft } from '../../lib/lusDraftStore'
 import {
   deriveLusSessionFields,
   suggestLusGuidedDecision,
@@ -303,6 +303,16 @@ export function LusStudySessionForm({
       setDraftKey(k)
     }
   }, [patientId, existing?.id, draftKey])
+  // An on-device draft older than the server copy (a correction made elsewhere)
+  // is dropped, so the newer server data is shown instead of the stale draft.
+  const [droppedStaleDraft] = useState(() => {
+    const d = loadLusDraft<Partial<LusStudySessionWithPatient>>(draftKey)
+    if (d && isDraftStale(d.savedAt, existing?.updatedAt)) {
+      clearLusDraft(draftKey)
+      return true
+    }
+    return false
+  })
   const [restored] = useState(() => loadLusDraft<Partial<LusStudySessionWithPatient>>(draftKey))
   const init = (restored?.draft ?? existing) as Partial<LusStudySessionWithPatient> | null | undefined
   const dirtyRef = useRef(false)
@@ -954,6 +964,11 @@ export function LusStudySessionForm({
         if ((e.target as HTMLElement).closest('button[type="button"]')) markDirty()
       }}
     >
+      {droppedStaleDraft && !restored && (
+        <p className="lusw-saved" dir="rtl">
+          ✓ اطلاعات تازه‌تر سرور بارگذاری شد (پیش‌نویس قدیمی این دستگاه کنار گذاشته شد).
+        </p>
+      )}
       {restored && (
         <div className="aki-banner aki-banner--warning" dir="rtl">
           <strong>پیش‌نویس ذخیره‌شده روی همین دستگاه بازیابی شد</strong>
