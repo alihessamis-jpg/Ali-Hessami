@@ -14982,4 +14982,22 @@ details.as-local-item summary {
   html.report-open .rp-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html.report-open .rp-scroll { overflow: visible; }
   html.report-open .pc-layout { display: block !important; }
+  html.report-open .bc-bar { display: none !important; }
+}
+/* Global breadcrumb + back (every page except home) */
+.bc-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; min-height: 44px; }
+.bc-back { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(15, 23, 42, 0.1); background: #fff; color: #0f172a; font-weight: 700; font-size: 14px; cursor: pointer; }
+.bc-back:active { transform: scale(0.96); }
+.bc-trail { display: flex; align-items: center; flex-wrap: wrap; row-gap: 0; min-width: 0; font-size: 13px; color: #6b7a90; }
+.bc-trail::-webkit-scrollbar { display: none; }
+.bc-item { display: inline-flex; align-items: center; }
+.bc-trail a { color: #1e5bd8; text-decoration: none; padding: 6px 2px; white-space: nowrap; }
+.bc-sep { margin: 0 6px; opacity: 0.5; }
+.bc-cur { color: #0f172a; font-weight: 700; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The old per-page back links are replaced by the global bar. */
+.np-backlink { display: none !important; }
+@media (prefers-color-scheme: dark) {
+  .bc-back { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); color: inherit; }
+  .bc-cur { color: inherit; }
+  .bc-trail a { color: #7aa6ff; }
 }
