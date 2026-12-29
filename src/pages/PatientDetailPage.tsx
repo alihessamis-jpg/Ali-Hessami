@@ -61,10 +61,12 @@ const FollowUpTab = lazyPage(() => import('../components/patient/FollowUpTab'), 
 const DialysisTab = lazyPage(() => import('../components/patient/DialysisTab'), 'DialysisTab')
 const VaccinationTab = lazyPage(() => import('../components/patient/VaccinationTab'), 'VaccinationTab')
 const LusStudyTab = lazyPage(() => import('../components/patient/LusStudyTab'), 'LusStudyTab')
+const ReportTab = lazyPage(() => import('../components/patient/ReportTab'), 'ReportTab')
 const TimelineTab = lazyPage(() => import('../components/patient/TimelineTab'), 'TimelineTab')
 
 export type Tab =
   | 'overview'
+  | 'report'
   | 'timeline'
   | 'assessment'
   | 'labs'
@@ -84,6 +86,7 @@ export type Tab =
 
 const TABS: Array<{ id: Tab; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> }> = [
   { id: 'overview', label: 'Overview', icon: KidneyIcon },
+  { id: 'report', label: 'Report', icon: DocumentIcon },
   { id: 'timeline', label: 'Timeline', icon: MilestoneIcon },
   { id: 'assessment', label: 'Assessment', icon: AssessmentIcon },
   { id: 'labs', label: 'Labs', icon: LabsIcon },
@@ -103,7 +106,7 @@ const TABS: Array<{ id: Tab; label: string; icon: ComponentType<SVGProps<SVGSVGE
 ]
 
 const TAB_GROUPS: Array<{ label: string; ids: Tab[] }> = [
-  { label: 'Clinical', ids: ['overview', 'timeline', 'assessment', 'labs', 'growth', 'trends'] },
+  { label: 'Clinical', ids: ['overview', 'report', 'timeline', 'assessment', 'labs', 'growth', 'trends'] },
   { label: 'Care', ids: ['notes', 'medications', 'imaging', 'urineOutput', 'dialysis', 'vaccinations', 'lusStudy', 'nephroticSyndrome'] },
   { label: 'Tasks', ids: ['followUp', 'reminders', 'document'] },
 ]
@@ -249,6 +252,8 @@ export function PatientDetailPage() {
         return <OverviewTab patientId={pid} patient={p} labEntries={labEntries} onNavigate={navigateTo} />
       case 'timeline':
         return <TimelineTab patientId={pid} />
+      case 'report':
+        return <ReportTab patientId={pid} patient={p} labEntries={labEntries} />
       case 'assessment':
         return <AssessmentTab patient={p} onUpdated={setPatient} />
       case 'labs':
