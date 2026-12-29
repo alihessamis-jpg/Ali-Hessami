@@ -5,11 +5,11 @@ import type { LusWithdrawalReason } from '../types/domain'
 // 2026-12-14), so the CONSORT flow and the
 // thesis "methods" table can be built straight from the stored checklists.
 export const LUS_INCLUSION_CRITERIA = [
-  'Age < 18 years',
+  'Age < 20 years',
   'CKD stage 5 (eGFR < 15) / ESKD',
   'Maintenance HD for ≥ 1 month',
   '≥ 2 HD sessions per week (regular schedule)',
-  'Written informed consent from parent / legal guardian',
+  'Written informed consent (parent / guardian; the patient if ≥ 18 years)',
 ]
 
 export const LUS_EXCLUSION_CRITERIA = [
