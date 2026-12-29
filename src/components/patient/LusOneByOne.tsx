@@ -139,11 +139,12 @@ export function OneByOneQuiz({
 // ---- Eligibility -----------------------------------------------------------
 
 const INCLUSION_FA: Record<string, string> = {
-  'Age < 18 years': 'سن کمتر از ۱۸ سال است؟',
+  'Age < 20 years': 'سن کمتر از ۲۰ سال است؟',
   'CKD stage 5 (eGFR < 15) / ESKD': 'CKD stage 5 (eGFR < 15) / ESKD دارد؟',
   'Maintenance HD for ≥ 1 month': 'حداقل ۱ ماه است که همودیالیز نگهدارنده می‌شود؟',
   '≥ 2 HD sessions per week (regular schedule)': 'هفته‌ای حداقل ۲ جلسه HD با برنامه‌ی منظم دارد؟',
-  'Written informed consent from parent / legal guardian': 'رضایت‌نامه‌ی کتبی از والدین / قیم گرفته شد؟',
+  'Written informed consent (parent / guardian; the patient if ≥ 18 years)':
+    'رضایت‌نامه‌ی کتبی گرفته شد؟ (والدین / قیم؛ برای ۱۸ سال و بالاتر خود بیمار)',
 }
 
 const EXCLUSION_FA: Record<string, string> = {
@@ -159,7 +160,7 @@ const EXCLUSION_FA: Record<string, string> = {
     'کیفیت تصویر LUS ناکافی است؟ (چاقی، دفورمیتی قفسه‌ی سینه، عدم همکاری)',
 }
 
-const CONSENT_ITEM = 'Written informed consent from parent / legal guardian'
+const CONSENT_ITEM = 'Written informed consent (parent / guardian; the patient if ≥ 18 years)'
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10)
@@ -227,7 +228,7 @@ export function LusEligibilityQuiz({
       id: 'assent',
       section: 'رضایت کودک',
       text: 'رضایت شفاهی خود کودک (assent) گرفته شد؟',
-      hint: 'برای کودکان بزرگ‌تر که می‌توانند نظر بدهند.',
+      hint: 'برای کودکان بزرگ‌تر که می‌توانند نظر بدهند؛ برای ۱۸ سال و بالاتر «بله» بزنید (رضایت‌نامه را خود بیمار امضا کرده).',
       kind: 'yesno',
       good: 'yes',
       value: answers.assent,
