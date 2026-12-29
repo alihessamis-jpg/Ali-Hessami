@@ -9,6 +9,7 @@ import { matchesSearch } from '../lib/textFilter'
 import type { Patient } from '../types/domain'
 import { HeroScene } from '../components/hero/HeroScene'
 import { NephronLoader } from '../components/NephronLoader'
+import { ProcedureTallyCard } from '../components/caselog/ProcedureTallyCard'
 
 function dateBadge(iso: string): { day: string; month: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
@@ -136,6 +137,8 @@ export function CaseLogPage() {
           ))}
         </div>
       </section>
+
+      <ProcedureTallyCard entries={entries} />
 
       <div className="np-grid2">
         <form className="np-card np-fade" style={{ animationDelay: '.1s' }} onSubmit={(e) => void handleAdd(e)}>
