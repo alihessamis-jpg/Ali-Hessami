@@ -1,0 +1,80 @@
+/* Nephron design tokens — the single source for colour, type, spacing,
+   radius and shadow. New CSS should use these (var(--color-…), var(--space-…),
+   …) instead of raw values. Older palettes (--hx-*, --hm-*, --kb-*, --as-*,
+   --text*) are aliased to these at the end of index.css, so changing a token
+   here changes every page that uses it.
+
+   Contrast: every text colour below is ≥ 4.5:1 (WCAG AA) on --color-surface
+   and --color-field; --color-ink-subtle is ≥ 4.5:1 on white. */
+:root {
+  /* ── colour: neutrals ─────────────────────────────── */
+  --color-bg: #eef4fc; /* page background */
+  --color-surface: #ffffff; /* cards */
+  --color-field: #f5f7fa; /* inputs, wells */
+  --color-line: #e3e8f0; /* hairlines, card borders */
+  --color-line-strong: #d7e5f7;
+  --color-ink: #0f1b2d; /* main text */
+  --color-ink-muted: #5a6b82; /* secondary text — 5.4:1 */
+  --color-ink-subtle: #5e6e86; /* captions, page numbers — 5.2:1 */
+  --color-ink-inverse: #ffffff;
+
+  /* ── colour: brand & status (text-safe on their -soft) ─ */
+  --color-accent: #1d64e0;
+  --color-accent-strong: #123a8a;
+  --color-accent-soft: #e6effd;
+  --color-success: #0f7a54;
+  --color-success-soft: #e5f5ee;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdeaea;
+  --color-warning: #8a5205;
+  --color-warning-soft: #fdf0d7;
+  --color-teal: #0c7577;
+  --color-teal-soft: #e6f5f5;
+  --color-navy: #0b1a3a; /* hero / splash */
+
+  /* ── type: modular scale 1.2 on a 16 px base ──────── */
+  --font-size-xs: 0.75rem; /* 12 */
+  --font-size-sm: 0.875rem; /* 14 */
+  --font-size-md: 1rem; /* 16 — body; inputs never below this (iOS zoom) */
+  --font-size-lg: 1.1875rem; /* 19 */
+  --font-size-xl: 1.4375rem; /* 23 */
+  --font-size-2xl: 1.75rem; /* 28 */
+  --font-size-3xl: 2.125rem; /* 34 */
+  --line-height-tight: 1.25;
+  --line-height-body: 1.6; /* Persian needs the extra leading */
+  --font-weight-regular: 400;
+  --font-weight-medium: 600;
+  --font-weight-bold: 800;
+
+  /* ── spacing: 8-point grid (4 for hairline tweaks) ── */
+  --space-0: 0;
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-8: 64px;
+
+  /* ── radius ───────────────────────────────────────── */
+  --radius-sm: 8px; /* chips, inputs */
+  --radius-md: 14px; /* buttons, small cards */
+  --radius-lg: 22px; /* cards, sheets */
+  --radius-pill: 999px;
+
+  /* ── elevation: soft ambient shadows ──────────────── */
+  --shadow-1: 0 1px 2px rgba(15, 27, 45, 0.05), 0 2px 8px rgba(15, 27, 45, 0.04);
+  --shadow-2: 0 6px 20px rgba(15, 27, 45, 0.08), 0 2px 6px rgba(15, 27, 45, 0.05);
+  --shadow-3: 0 16px 40px rgba(15, 27, 45, 0.14), 0 4px 12px rgba(15, 27, 45, 0.06);
+
+  /* ── touch & motion ───────────────────────────────── */
+  --tap-min: 44px;
+  --focus-ring: 0 0 0 3px rgba(29, 100, 224, 0.35);
+  --motion-fast: 140ms;
+  --motion: 220ms;
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── layout breakpoints (reference; CSS vars can't be used in @media) ──
+     phone < 640px · tablet 640–1099px (iPad portrait/landscape) · desktop ≥ 1100px */
+}

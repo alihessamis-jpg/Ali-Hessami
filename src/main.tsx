@@ -6,6 +6,7 @@ import { MotionRoot } from './components/motion/MotionRoot'
 import { applyAnimationsPreference } from './lib/animationsPreference'
 import { startOutboxSync } from './lib/offlineOutbox'
 import { startAppUpdates } from './lib/appUpdate'
+import './styles/tokens.css'
 import './index.css'
 
 applyAnimationsPreference()
