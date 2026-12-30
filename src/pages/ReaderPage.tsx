@@ -1222,6 +1222,11 @@ export function ReaderPage() {
 
         <div className="stack">
           <SelectionAsk containerRef={articleRef} chapterId={chapter.id} />
+          {!focusMode && cards.some((c) => c.status === 'approved') && (
+            <Link className="np-btn np-fa" dir="rtl" to={`/academy/flashcards/${chapter.id}`}>
+              🃏 فلش‌کارت و آزمون این فصل
+            </Link>
+          )}
           {!focusMode && bookKind !== null && bookKind !== 'conference' && <ChapterSlidesPanel key={chapter.id} chapterId={chapter.id} />}
           {!focusMode && bookKind === 'conference' && sourceChapterId && (
             <Link className="np-btn ghost sm np-fa" dir="rtl" style={{ minHeight: 44, justifySelf: 'end', alignSelf: 'flex-end' }} to={`/academy/reader/${sourceChapterId}`}>
