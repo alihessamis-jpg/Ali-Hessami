@@ -8,6 +8,7 @@ import { startOutboxSync } from './lib/offlineOutbox'
 import { startAppUpdates } from './lib/appUpdate'
 import './styles/tokens.css'
 import './index.css'
+import './styles/components.css'
 
 applyAnimationsPreference()
 startOutboxSync()
