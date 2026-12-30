@@ -33,6 +33,7 @@ const ChecklistsPage = lazyPage(() => import('./pages/ChecklistsPage'), 'Checkli
 const AcademyTopicPage = lazyPage(() => import('./pages/AcademyTopicPage'), 'AcademyTopicPage')
 const LibraryPage = lazyPage(() => import('./pages/LibraryPage'), 'LibraryPage')
 const ReaderPage = lazyPage(() => import('./pages/ReaderPage'), 'ReaderPage')
+const FlashcardsPage = lazyPage(() => import('./pages/FlashcardsPage'), 'FlashcardsPage')
 const ReviewPage = lazyPage(() => import('./pages/ReviewPage'), 'ReviewPage')
 const PracticePage = lazyPage(() => import('./pages/PracticePage'), 'PracticePage')
 const MistakesPage = lazyPage(() => import('./pages/MistakesPage'), 'MistakesPage')
@@ -111,6 +112,7 @@ export function App() {
           {/* the old topic list is now the Topic Hub tab of the Library */}
           <Route path="/academy/topics" element={<Navigate to="/academy?tab=topics" replace />} />
           <Route path="/academy/reader/:id" element={protect(<ReaderPage />)} />
+          <Route path="/academy/flashcards/:chapterId" element={protect(<FlashcardsPage />)} />
           <Route path="/academy/review" element={protect(<ReviewPage />)} />
           <Route path="/academy/practice" element={protect(<PracticePage />)} />
           <Route path="/academy/mistakes" element={protect(<MistakesPage />)} />
