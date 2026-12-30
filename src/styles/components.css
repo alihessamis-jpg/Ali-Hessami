@@ -1,0 +1,141 @@
+/* NOTE: properties that page classes combined with these (e.g. «np-card
+   gl-card», «np-small sp-note») override — gap, colour/size of .np-small —
+   are tokenised in place in index.css so the cascade order stays the same. */
+/* Nephron component layer (stage 2 of the design-system pass).
+   Loaded after index.css: the shared building blocks — card, button, chip,
+   pill, field, segmented tabs — read their colour, radius, spacing, type and
+   elevation from tokens.css, so every page that uses them looks the same.
+   Page-specific overrides (more specific selectors) still win. */
+
+/* ── card ─────────────────────────────────────────────── */
+.np-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2);
+  box-shadow: var(--shadow-1);
+}
+.np-card h2 {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-tight);
+  color: var(--color-ink);
+}
+.np-ic {
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.np-pill {
+  border-radius: var(--radius-pill);
+}
+
+/* ── buttons ──────────────────────────────────────────── */
+.np-btn {
+  min-height: var(--tap-min);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  font-size: var(--font-size-sm);
+  gap: var(--space-1);
+  transition: transform var(--motion-fast) var(--ease-out-soft), box-shadow var(--motion) var(--ease-out-soft),
+    background-color var(--motion) var(--ease-out-soft), filter var(--motion) var(--ease-out-soft);
+}
+.np-btn.ghost {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-accent-strong);
+}
+.np-btn.sm {
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+}
+.np-btn:active:not(:disabled),
+.np-chip:active,
+.seg button:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  .np-btn:not(.ghost):not(.white):not(.glass):hover:not(:disabled) {
+    box-shadow: var(--shadow-2);
+  }
+}
+
+/* ── chips & segmented tabs ───────────────────────────── */
+.np-chip {
+  min-height: 40px;
+  border-radius: var(--radius-pill);
+  border-color: var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-xs);
+}
+.np-chip.on {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-ink-inverse);
+}
+.np-chips {
+  gap: var(--space-1);
+}
+
+/* ── fields ───────────────────────────────────────────── */
+.np-field {
+  gap: var(--space-half);
+}
+.np-field label,
+.np-lbl {
+  font-size: var(--font-size-xs);
+  color: var(--color-ink-muted);
+}
+.np-field input,
+.np-field select,
+.np-field textarea {
+  min-height: var(--tap-min);
+  border-radius: var(--radius-sm);
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+.np-f2 {
+  gap: var(--space-1);
+}
+
+/* ── states shared by everything ──────────────────────── */
+.form-error {
+  color: var(--color-danger);
+}
+.empty-state {
+  color: var(--color-ink-muted);
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ── touch devices (iPhone / iPad) ────────────────────── */
+@media (pointer: coarse) {
+  /* iOS zooms the whole page when a field under 16px gets focus */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+  /* comfortable finger targets */
+  .np-btn,
+  .np-btn.sm,
+  .np-chip {
+    min-height: var(--tap-min);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-btn,
+  .np-chip,
+  .seg button {
+    transition: none;
+  }
+  .np-btn:active:not(:disabled),
+  .np-chip:active,
+  .seg button:active {
+    transform: none;
+  }
+}
