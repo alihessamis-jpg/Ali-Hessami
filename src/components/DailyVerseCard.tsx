@@ -30,7 +30,7 @@ export function DailyVerseCard({
           </span>
           <h2 className="np-fa">بیت امروز</h2>
         </div>
-        <span className="np-pill np-fa" style={{ color: '#7A4A0B', background: '#FBEFD9' }}>
+        <span className="np-pill np-fa amber">
           {shamsiWeekdayLabel(date)}
         </span>
       </div>
