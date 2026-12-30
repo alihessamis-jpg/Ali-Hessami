@@ -313,7 +313,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                     type="checkbox"
                     checked={item.resolved}
                     onChange={() => void toggleFollowUp(item)}
-                    style={{ width: 22, height: 22, marginTop: 2, flexShrink: 0, accentColor: '#17663A' }}
+                    style={{ width: 22, height: 22, marginTop: 2, flexShrink: 0, accentColor: 'var(--color-success)' }}
                   />
                   <span style={{ display: 'grid', gap: 2 }}>
                     <span
@@ -321,7 +321,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
                       style={{
                         fontWeight: 600,
                         textDecoration: item.resolved ? 'line-through' : undefined,
-                        color: item.resolved ? '#5B6B80' : undefined,
+                        color: item.resolved ? 'var(--color-ink-muted)' : undefined,
                         transition: 'color .3s',
                       }}
                     >
@@ -346,7 +346,7 @@ export function OverviewTab({ patientId, patient, labEntries, onNavigate }: Prop
       <section className="np-card np-fade" style={{ animationDelay: '.14s' }}>
         <h2>Alerts &amp; follow-ups</h2>
         {alerts.length === 0 ? (
-          <div className="pc-topicr" style={{ borderStyle: 'solid', background: '#E9F7EF', borderColor: '#B6E2C7', color: '#17663A', cursor: 'default' }}>
+          <div className="pc-topicr" style={{ borderStyle: 'solid', background: '#E9F7EF', borderColor: '#B6E2C7', color: 'var(--color-success)', cursor: 'default' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="5" y="4" width="14" height="18" rx="2" />
               <path d="M9 2h6v4H9zM9 14l2 2 4-4" />
