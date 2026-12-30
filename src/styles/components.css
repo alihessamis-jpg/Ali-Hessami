@@ -28,6 +28,12 @@
 .np-pill {
   border-radius: var(--radius-pill);
 }
+/* pill colour variants (use instead of inline colours) */
+.np-pill.accent { color: var(--color-accent); background: var(--color-accent-soft); }
+.np-pill.teal { color: var(--color-teal); background: var(--color-teal-soft); }
+.np-pill.amber { color: var(--color-warning); background: var(--color-warning-soft); }
+.np-pill.violet { color: #4b2aa8; background: #ece6fd; }
+.np-pill.danger { color: var(--color-danger); background: var(--color-danger-soft); }
 
 /* ── buttons ──────────────────────────────────────────── */
 .np-btn {

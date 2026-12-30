@@ -203,7 +203,7 @@ export function StudyPlanCard({ today, libraryCards, dueCardsNow, onProgress }: 
           <span className="np-ic" aria-hidden="true">✓</span>
           <h2 className="np-fa">برنامه امروز</h2>
         </div>
-        <span className="np-pill np-fa" style={{ color: '#0B6670', background: '#DDF3F1' }}>
+        <span className="np-pill np-fa teal">
           هفته {fa(weekIndex + 1)} | {WEEKDAY_FA[weekdayOf(today)]}
         </span>
       </div>

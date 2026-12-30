@@ -91,7 +91,7 @@ function DueReviewCard({
           <span className="np-ic">{icon}</span>
           <h2>{title}</h2>
         </div>
-        <span className="np-pill" style={{ color: '#1E5BD8', background: '#E3EDFD' }}>
+        <span className="np-pill accent">
           {pillText}
         </span>
       </div>
@@ -532,13 +532,13 @@ export function TodayPage() {
                   </span>
                   <h2>Reading checkpoints due</h2>
                 </div>
-                <span className="np-pill" style={{ color: '#1E5BD8', background: '#E3EDFD' }}>
+                <span className="np-pill accent">
                   {dueCheckpoints.length}
                 </span>
               </div>
               {dueCheckpoints.map(({ item, checkpoint, dueDate }) => (
                 <div className="td-row" key={`${item.id}-${checkpoint.key}`}>
-                  <span className="td-dot" style={{ background: '#1E5BD8' }} />
+                  <span className="td-dot" style={{ background: 'var(--color-accent)' }} />
                   <b>
                     {item.title} — {checkpoint.label} · {toShamsi(dueDate)}
                   </b>
@@ -574,7 +574,7 @@ export function TodayPage() {
               </div>
               {dueTopics.slice(0, 5).map((t) => (
                 <Link key={t.id} to={`/academy/${t.id}?review=1`} className="td-row" dir="rtl">
-                  <span className="td-dot" style={{ background: '#c27a0e' }} />
+                  <span className="td-dot" style={{ background: 'var(--color-warning)' }} />
                   <b dir="auto">{t.name}</b>
                   <span className="np-small np-fa">مرور · {categoryFa(t.category)}</span>
                 </Link>
@@ -582,7 +582,7 @@ export function TodayPage() {
               {dueTopics.length > 5 && <span className="np-small np-fa">و {toPersianDigits(dueTopics.length - 5)} مبحث دیگر برای مرور</span>}
               {newTopics.map((t) => (
                 <Link key={t.id} to={`/academy/${t.id}?review=1`} className="td-row" dir="rtl">
-                  <span className="td-dot" style={{ background: '#1e5bd8' }} />
+                  <span className="td-dot" style={{ background: 'var(--color-accent)' }} />
                   <b dir="auto">{t.name}</b>
                   <span className="np-small np-fa">جدید · {categoryFa(t.category)}</span>
                 </Link>
@@ -602,7 +602,7 @@ export function TodayPage() {
                   </span>
                   <h2>Academy</h2>
                 </div>
-                <span className="np-pill" style={{ color: '#5131B5', background: '#ECE6FD' }}>
+                <span className="np-pill violet">
                   {dueLibraryCardsCapped.length}
                 </span>
               </div>
@@ -612,7 +612,7 @@ export function TodayPage() {
                 <span className="np-small">~{libraryReviewMinutes} min</span>
               </div>
               <div className="td-row">
-                <span className="td-dot" style={{ background: '#0B6670' }} />
+                <span className="td-dot" style={{ background: 'var(--color-teal)' }} />
                 <b>
                   {todayPages} / {pagesGoal} pages today
                 </b>
