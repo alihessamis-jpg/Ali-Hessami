@@ -87,7 +87,7 @@ export const LUS_ANTIHYPERTENSIVE_DRUGS = [
 ]
 
 export const LUS_DOSE_UNITS = ['mg', 'mcg', 'mg/kg']
-export const LUS_DOSE_FREQUENCIES = ['Daily', 'BID', 'TID', 'QID', 'Post-HD only', 'PRN']
+export const LUS_DOSE_FREQUENCIES = ['Daily', 'BID', 'TID', 'QID', 'QOD (non-HD days)', 'Post-HD only', 'PRN']
 
 // True when two regimens differ (a drug added/stopped or dose/frequency changed).
 export function regimenChanged(
