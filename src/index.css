@@ -8336,6 +8336,9 @@ button.np-btn.white:hover:not(:disabled) {
   font-family: 'Vazirmatn', sans-serif;
   font-size: var(--font-size-md);
   line-height: 1.9;
+  /* question stems carry lab values one per line, like the board-questions
+     panel, so their line breaks have to survive */
+  white-space: pre-line;
 }
 
 .opts {
