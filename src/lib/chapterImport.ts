@@ -136,12 +136,50 @@ export function parseChapterNoteFile(raw: string): { meta: ChapterNoteFrontMatte
 
 const BOLD_RE = /\*\*(.+?)\*\*/g
 
-function extractCloze(bulletText: string): { front: string; back: string } {
+const BLANK = '_____'
+const SEPARATOR_RE = /\s*(?:=|⟵|←|→|⇒|:|؛|\s—)\s+/g
+const NUMBER_RE = /[~<>≥≤±]?\s?[0-9۰-۹]+(?:[.,٫–/-][0-9۰-۹]+)*\s?[%٪]?/
+
+function letterCount(s: string): number {
+  return (s.match(/[\p{L}\p{N}]/gu) ?? []).length
+}
+
+// For a bullet with no bold answer, or one that is bold from end to end:
+// hides one part of the sentence so the card still asks something. Tries, in
+// order, the reason after a "❌ —" trap, the part after a separator
+// ("A = B", "A ⟵ B", "A: B"), a number, and finally the last words.
+function blankPlainText(text: string): { front: string; back: string } {
+  const trap = text.match(/^(.*❌)\s*[—–-]\s*(.+)$/)
+  if (trap && letterCount(trap[2]) >= 2) return { front: `${trap[1]} ${BLANK}`, back: trap[2].trim() }
+
+  for (const m of text.matchAll(SEPARATOR_RE)) {
+    const end = m.index + m[0].length
+    const left = text.slice(0, end)
+    const right = text.slice(end).trim()
+    if (letterCount(left) >= 2 && letterCount(right) >= 2) return { front: `${left.trimEnd()} ${BLANK}`, back: right }
+  }
+
+  const num = text.match(NUMBER_RE)
+  if (num && num.index !== undefined && letterCount(text) - letterCount(num[0]) >= 3) {
+    const answer = num[0].trim()
+    const at = num.index + num[0].indexOf(answer)
+    return { front: `${text.slice(0, at)}${BLANK}${text.slice(at + answer.length)}`, back: answer }
+  }
+
+  const words = text.split(/\s+/)
+  if (words.length < 2) return { front: text, back: text }
+  const keep = Math.max(1, Math.round((words.length * 2) / 3))
+  return { front: `${words.slice(0, keep).join(' ')} ${BLANK}`, back: words.slice(keep).join(' ') }
+}
+
+export function extractCloze(bulletText: string): { front: string; back: string } {
   const bold = [...bulletText.matchAll(BOLD_RE)]
-  if (bold.length === 0) return { front: bulletText.trim(), back: bulletText.trim() }
-  const back = bold.map((m) => m[1].trim()).join('، ')
-  const front = bulletText.replace(BOLD_RE, '_____').trim()
-  return { front, back }
+  const front = bulletText.replace(BOLD_RE, BLANK).trim()
+  // Nothing bold, or nothing left once the bold parts are hidden.
+  if (bold.length === 0 || letterCount(bulletText.replace(BOLD_RE, '')) < 3) {
+    return blankPlainText(bulletText.replace(BOLD_RE, '$1').trim())
+  }
+  return { front, back: bold.map((m) => m[1].trim()).join('، ') }
 }
 
 interface ExamBullet {
