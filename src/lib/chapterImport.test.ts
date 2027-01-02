@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractClinicalSummary, parseChapterNoteForImport } from './chapterImport'
+import { extractClinicalSummary, extractCloze, parseChapterNoteForImport } from './chapterImport'
 
 const frontMatter = `---
 format: nephron-chapter-note/1.5
@@ -52,5 +52,28 @@ describe('parseChapterNoteForImport with a clinical summary', () => {
   it('leaves clinicalSummary undefined for a note without a block', () => {
     const raw = `${frontMatter}## بخش ۱: مقدمه {#ch14-s1}\n\nمتن.\n`
     expect(parseChapterNoteForImport(raw).clinicalSummary).toBeUndefined()
+  })
+})
+
+describe('extractCloze', () => {
+  it('hides the bold part when the rest of the bullet still asks something', () => {
+    expect(extractCloze('IF = **starry sky** (یا garland).')).toEqual({ front: 'IF = _____ (یا garland).', back: 'starry sky' })
+  })
+
+  it('never leaves an empty question for a bullet that is bold from end to end', () => {
+    expect(extractCloze('**ASO ⟵ عفونت تنفسی**.')).toEqual({ front: 'ASO ⟵ _____', back: 'عفونت تنفسی.' })
+    expect(extractCloze('**LM = پرولیفراتیو**، **IF = C3**').front).toBe('LM = _____')
+  })
+
+  it('hides part of a bullet that has no bold text', () => {
+    expect(extractCloze('کشت فقط ۲۰–۲۵٪ مثبت.')).toEqual({ front: 'کشت فقط _____ مثبت.', back: '۲۰–۲۵٪' })
+    expect(extractCloze('رنین و آلدوسترون سرکوب هستند.')).toEqual({ front: 'رنین و آلدوسترون _____', back: 'سرکوب هستند.' })
+  })
+
+  it('asks for the reason in a ❌ trap', () => {
+    expect(extractCloze('«همیشه بیوپسی لازم است.» ❌ — فقط در سیر غیرمعمول.')).toEqual({
+      front: '«همیشه بیوپسی لازم است.» ❌ _____',
+      back: 'فقط در سیر غیرمعمول.',
+    })
   })
 })
